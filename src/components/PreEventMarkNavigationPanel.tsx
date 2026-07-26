@@ -1,0 +1,75 @@
+import { LocateFixed, MapPin, Navigation, Trash2, X } from 'lucide-react'
+import type { CourseMark } from '../domain'
+
+interface PreEventMarkNavigationPanelProps {
+  mark: CourseMark
+  navigationActive: boolean
+  navigationDistanceMetres?: number
+  currentPositionAccuracy?: number
+  hasCurrentPosition: boolean
+  onClose: () => void
+  onToggleNavigation: () => void
+  onRecordMark: () => void
+  onClearRecordedMark: () => void
+}
+
+export function PreEventMarkNavigationPanel({
+  mark,
+  navigationActive,
+  navigationDistanceMetres,
+  currentPositionAccuracy,
+  hasCurrentPosition,
+  onClose,
+  onToggleNavigation,
+  onRecordMark,
+  onClearRecordedMark,
+}: PreEventMarkNavigationPanelProps) {
+  const position = mark.actual ?? mark.target
+
+  return (
+    <section className={`pre-event-mark-panel ${navigationActive ? 'is-navigating' : ''}`} aria-label={`${mark.shortLabel}の座標と案内`}>
+      <header>
+        <span className="pre-event-mark-panel__code"><MapPin size={16} /><b>{mark.shortLabel}</b></span>
+        <span className="pre-event-mark-panel__title">
+          <strong>{navigationActive ? `${mark.shortLabel}へ案内中` : mark.label}</strong>
+          <small>{mark.actual ? '記録済みのマーク位置' : '設定した予定位置'}</small>
+        </span>
+        <button type="button" aria-label="マーク詳細を閉じる" onClick={onClose}><X size={17} /></button>
+      </header>
+
+      {navigationActive && (
+        <div className="pre-event-mark-panel__navigation" role="status">
+          <Navigation size={19} />
+          <span>
+            <small>このマークまで</small>
+            <strong>{navigationDistanceMetres === undefined ? '現在地を取得中' : `あと ${Math.round(navigationDistanceMetres).toLocaleString('ja-JP')} m`}</strong>
+          </span>
+          {currentPositionAccuracy !== undefined && <small>GPS ±{Math.round(currentPositionAccuracy)}m</small>}
+        </div>
+      )}
+
+      <p className="pre-event-mark-panel__coordinates">
+        <span>緯度 {position[1].toFixed(7)}</span>
+        <span>経度 {position[0].toFixed(7)}</span>
+      </p>
+
+      <div className="pre-event-mark-panel__actions">
+        <button type="button" className={navigationActive ? 'is-active' : ''} onClick={onToggleNavigation}>
+          <Navigation size={16} />{navigationActive ? '案内を終了' : 'ここに行く'}
+        </button>
+        <button type="button" disabled={!hasCurrentPosition} onClick={onRecordMark}>
+          <LocateFixed size={16} />現在地で打つ
+        </button>
+        {mark.actual && (
+          <button type="button" className="is-danger" aria-label="端末内の記録座標を削除" onClick={onClearRecordedMark}>
+            <Trash2 size={16} />
+          </button>
+        )}
+      </div>
+
+      {navigationActive && !hasCurrentPosition && (
+        <small className="pre-event-mark-panel__location-help">位置情報を許可すると、現在地からの残り距離を表示します。</small>
+      )}
+    </section>
+  )
+}

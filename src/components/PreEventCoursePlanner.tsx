@@ -25,6 +25,7 @@ import {
   type FinishDistanceMode,
 } from '../../shared/finishDistance'
 import { FinishDistanceControl } from './FinishDistanceControl'
+import { PreEventMarkNavigationPanel } from './PreEventMarkNavigationPanel'
 
 const MINIMUM_COAST_CLEARANCE_METRES = 300
 const LOCAL_MARK_POSITIONS_KEY = 'srs:pre-event-mark-positions'
@@ -152,6 +153,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   }), [localMarkPositions, plan, selectedPreset.code])
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const navigationMark = marks.find((mark) => mark.id === navigationMarkId)
+  const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
   const navigationDistanceMetres = currentPosition && navigationMark
     ? distanceMetres(currentPosition, navigationMark.actual ?? navigationMark.target)
     : undefined
@@ -448,13 +450,33 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
         <div><strong>URLなしでも、現在地確認・マーク設置・ナビが使えます</strong><small>記録したマーク座標はこの端末内に保存されます。大会URLを発行するとリアルタイム共有できます。</small>{shareStatus && <em className="pre-event-share-status" role="status">{shareStatus}</em>}</div>
       </section>
 
-      <div className="pre-event-workspace">
+      <div className={`pre-event-workspace ${navigationMark ? 'is-navigating' : ''}`}>
         <aside ref={controlsRef} className="pre-event-controls" aria-label="コース作成条件">
           <div className="pre-event-mobile-overview" aria-label="現在の設定概要">
             <span><small>艇種・コース</small><strong>{className}・{selectedPreset.displayCode}</strong></span>
             <span><small>風</small><strong>{windDirection}°T・{windSpeed.toFixed(1)}kt</strong></span>
             <span><small>第1レグ</small><strong>{plannedFirstLegKilometres.toFixed(2)}km</strong></span>
           </div>
+
+          {selectedMark && (
+            <PreEventMarkNavigationPanel
+              mark={selectedMark}
+              navigationActive={navigationActive}
+              navigationDistanceMetres={navigationActive ? navigationDistanceMetres : undefined}
+              currentPositionAccuracy={currentPositionAccuracy}
+              hasCurrentPosition={Boolean(currentPosition)}
+              onClose={() => {
+                setSelectedMarkId(undefined)
+                if (navigationActive) setNavigationMarkId(undefined)
+              }}
+              onToggleNavigation={() => {
+                setNavigationMarkId(navigationActive ? undefined : selectedMark.id)
+                requestAnimationFrame(() => controlsRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+              }}
+              onRecordMark={recordSelectedMarkAtCurrentPosition}
+              onClearRecordedMark={clearSelectedMarkPosition}
+            />
+          )}
 
           <nav className="pre-event-mobile-tabs" aria-label="設定する項目">
             <button type="button" aria-current={mobileStep === 'course' ? 'step' : undefined} className={mobileStep === 'course' ? 'is-active' : ''} onClick={() => openMobileStep('course')}><Route size={17} /><span><b>コース</b><small>艇種・ゲート</small></span></button>
@@ -547,16 +569,13 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
           finishLineMode={finishLineMode}
           coastClearance={coastClearanceDisplay}
           currentPosition={currentPosition}
-          currentPositionAccuracy={currentPositionAccuracy}
           selectedMarkId={selectedMarkId}
           navigationMarkId={navigationMarkId}
-          navigationDistanceMetres={navigationDistanceMetres}
-          onMarkSelect={(mark) => setSelectedMarkId(mark.id)}
-          onCloseMark={() => setSelectedMarkId(undefined)}
-          onNavigateToMark={(mark) => setNavigationMarkId(mark.id)}
-          onStopNavigation={() => setNavigationMarkId(undefined)}
-          onRecordMark={recordSelectedMarkAtCurrentPosition}
-          onClearRecordedMark={clearSelectedMarkPosition}
+          onMarkSelect={(mark) => {
+            setSelectedMarkId(mark.id)
+            if (navigationMarkId && navigationMarkId !== mark.id) setNavigationMarkId(undefined)
+            requestAnimationFrame(() => controlsRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+          }}
           onSignalBoatPositionChange={setSignalPosition}
         />
       </div>

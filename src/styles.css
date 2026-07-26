@@ -987,134 +987,152 @@ select:focus-visible {
   font-size: 9px;
 }
 
-.pre-event-map__mark-card {
-  position: absolute;
-  z-index: 7;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
-  max-width: 560px;
+.pre-event-mark-panel {
   display: grid;
-  gap: 7px;
-  padding: 10px;
+  gap: 8px;
   color: var(--navy);
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid #9fcbe5;
-  border-radius: 12px;
-  box-shadow: 0 8px 25px rgba(9, 39, 62, 0.2);
-  backdrop-filter: blur(10px);
+  background: #f8fcff !important;
+  border-color: #9fcbe5 !important;
 }
 
-.pre-event-map__mark-card > header,
-.pre-event-map__mark-card > header > span,
-.pre-event-map__mark-actions,
-.pre-event-map__remaining {
-  display: flex;
+.pre-event-mark-panel > header {
+  min-width: 0;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  gap: 8px !important;
+  margin: 0 !important;
 }
 
-.pre-event-map__mark-card > header {
-  justify-content: space-between;
-}
-
-.pre-event-map__mark-card > header > span {
-  gap: 6px;
-}
-
-.pre-event-map__mark-card > header strong {
-  font-size: 13px;
-}
-
-.pre-event-map__mark-card > header small {
-  padding: 2px 6px;
-  color: #0b6f54;
-  background: #e2f6ef;
-  border-radius: 999px;
-  font-size: 8px;
-  font-weight: 800;
-}
-
-.pre-event-map__mark-card > header > button,
-.pre-event-map__mark-actions button {
-  display: inline-flex;
+.pre-event-mark-panel__code {
+  min-width: 42px;
+  height: 38px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border: 0;
-  cursor: pointer;
-}
-
-.pre-event-map__mark-card > header > button {
-  width: 30px;
-  height: 30px;
-  color: #577286;
-  background: #edf4f8;
-  border-radius: 8px;
-}
-
-.pre-event-map__mark-card > p {
-  display: flex;
-  gap: 12px;
-  margin: 0;
-  color: #355e76;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.pre-event-map__remaining {
-  gap: 7px;
-  padding: 7px 9px;
-  color: #075f9f;
-  background: #e9f6ff;
+  gap: 3px;
+  color: #fff;
+  background: var(--dodger-strong);
   border-radius: 9px;
 }
 
-.pre-event-map__remaining > span {
+.pre-event-mark-panel__code b {
+  font-size: 12px;
+}
+
+.pre-event-mark-panel__title {
+  min-width: 0;
   display: flex;
-  flex: 1;
   flex-direction: column;
 }
 
-.pre-event-map__remaining small {
+.pre-event-mark-panel__title strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pre-event-mark-panel__title small,
+.pre-event-mark-panel__location-help {
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.pre-event-mark-panel > header > button {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #577286;
+  background: #eaf2f7;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.pre-event-mark-panel__navigation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  color: #075f9f;
+  background: #e5f5ff;
+  border: 1px solid #a7d7f4;
+  border-radius: 10px;
+}
+
+.pre-event-mark-panel__navigation > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.pre-event-mark-panel__navigation small {
   color: #56798e;
   font-size: 8px;
 }
 
-.pre-event-map__remaining strong {
-  font-size: 15px;
+.pre-event-mark-panel__navigation strong {
+  font-size: 17px;
+  line-height: 1.1;
 }
 
-.pre-event-map__mark-actions {
+.pre-event-mark-panel__coordinates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: #355e76;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.pre-event-mark-panel__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 6px;
 }
 
-.pre-event-map__mark-actions button {
-  min-height: 36px;
-  gap: 5px;
-  padding: 0 10px;
+.pre-event-mark-panel__actions button {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
   color: #075f9f;
   background: #e8f5ff;
   border: 1px solid #a8d3ef;
   border-radius: 9px;
   font-size: 9px;
   font-weight: 900;
+  cursor: pointer;
 }
 
-.pre-event-map__mark-actions button.is-active {
+.pre-event-mark-panel__actions button.is-active {
   color: #fff;
   background: var(--dodger-strong);
   border-color: var(--dodger-strong);
 }
 
-.pre-event-map__mark-actions button.is-danger {
+.pre-event-mark-panel__actions button.is-danger {
+  width: 40px;
+  padding: 0;
   color: #b13e2a;
   background: #fff0ed;
   border-color: #efb6ab;
 }
 
-.pre-event-map__mark-actions button:disabled {
+.pre-event-mark-panel__actions button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.pre-event-mark-panel__location-help {
+  line-height: 1.45;
 }
 
 .pre-event-map__edit-toggle {
@@ -1164,6 +1182,11 @@ select:focus-visible {
 .pre-event-map-mark.is-selected,
 .pre-event-map-mark.is-navigation-target {
   outline: 5px solid rgba(8, 126, 232, 0.28);
+}
+
+.pre-event-map-mark.is-navigation-muted {
+  opacity: 0.32;
+  transform: scale(0.82);
 }
 
 .pre-event-map-mark.is-recorded::after {
@@ -10564,29 +10587,23 @@ select:focus-visible {
     font-size: 8px;
   }
 
-  .pre-event-map__mark-card {
-    right: 8px;
-    bottom: 8px;
-    left: 8px;
-    gap: 5px;
-    padding: 8px;
+  .pre-event-mark-panel {
+    margin: 8px 8px 0;
+    padding: 9px !important;
   }
 
-  .pre-event-map__mark-card > p {
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    font-size: 9px;
+  .pre-event-mark-panel__navigation strong {
+    font-size: 16px;
   }
 
-  .pre-event-map__mark-actions button {
-    flex: 1;
-    padding: 0 7px;
+  .pre-event-mark-panel__actions button {
+    min-width: 0;
+    padding: 0 6px;
     white-space: nowrap;
   }
 
-  .pre-event-map__mark-actions button.is-danger {
-    flex: 0 0 38px;
-    padding: 0;
+  .pre-event-mark-panel__coordinates {
+    font-size: 8px;
   }
 
   .pre-event-map-mark {
@@ -10835,6 +10852,66 @@ select:focus-visible {
 
   .pre-event-workspace {
     grid-template-rows: minmax(190px, 42%) minmax(0, 1fr);
+  }
+
+  .pre-event-workspace.is-navigating {
+    grid-template-rows: minmax(250px, 58%) minmax(0, 1fr);
+  }
+
+  .pre-event-map__status,
+  .pre-event-map__hint {
+    display: none;
+  }
+
+  .pre-event-map__clearance {
+    top: 8px;
+  }
+
+  .pre-event-map.is-navigating .pre-event-map__clearance,
+  .pre-event-map.is-navigating .pre-event-map__edit-toggle {
+    display: none;
+  }
+
+  .pre-event-leaflet-marker {
+    display: grid;
+    place-items: center;
+  }
+
+  .pre-event-leaflet-marker .pre-event-map-mark,
+  .pre-event-leaflet-marker .pre-event-map-mark.is-signal-boat,
+  .pre-event-leaflet-marker .pre-event-map-mark.is-finish-boat {
+    width: 27px;
+    min-width: 27px;
+    height: 27px;
+    min-height: 27px;
+    padding: 0;
+    border-width: 1.5px;
+    border-radius: 999px;
+  }
+
+  .pre-event-leaflet-marker .pre-event-map-mark.is-signal-boat {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+
+  .pre-event-map-mark.is-signal-boat span {
+    display: none;
+  }
+
+  .pre-event-map-mark.is-selected,
+  .pre-event-map-mark.is-navigation-target {
+    outline-width: 2px;
+    outline-offset: 1px;
+  }
+
+  .pre-event-map-mark.is-recorded::after {
+    top: -3px;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    border-width: 1px;
   }
 
   .pre-event-field-grid {

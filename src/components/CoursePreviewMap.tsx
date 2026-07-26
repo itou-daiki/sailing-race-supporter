@@ -1,6 +1,6 @@
 import L, { type LayerGroup, type Map as LeafletMap, type Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { AlertTriangle, Check, Crosshair, LocateFixed, MapPin, Move, Navigation, ShieldCheck, Trash2, Wind, X } from 'lucide-react'
+import { AlertTriangle, Check, Crosshair, Move, ShieldCheck, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CourseMark, LngLat } from '../domain'
 import { bearingDegrees } from '../course'
@@ -17,16 +17,9 @@ interface CoursePreviewMapProps {
   finishLineMode: 'separate' | 'shared-rc'
   coastClearance: { status: 'checking' | 'safe' | 'unsafe' | 'unavailable'; label: string }
   currentPosition?: LngLat
-  currentPositionAccuracy?: number
   selectedMarkId?: string
   navigationMarkId?: string
-  navigationDistanceMetres?: number
   onMarkSelect: (mark: CourseMark) => void
-  onCloseMark: () => void
-  onNavigateToMark: (mark: CourseMark) => void
-  onStopNavigation: () => void
-  onRecordMark: () => void
-  onClearRecordedMark: () => void
   onSignalBoatPositionChange: (position: LngLat) => void
 }
 
@@ -135,22 +128,16 @@ export function CoursePreviewMap({
   finishLineMode,
   coastClearance,
   currentPosition,
-  currentPositionAccuracy,
   selectedMarkId,
   navigationMarkId,
-  navigationDistanceMetres,
   onMarkSelect,
-  onCloseMark,
-  onNavigateToMark,
-  onStopNavigation,
-  onRecordMark,
-  onClearRecordedMark,
   onSignalBoatPositionChange,
 }: CoursePreviewMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const courseLayerRef = useRef<LayerGroup | null>(null)
   const markerLayerRef = useRef<LayerGroup | null>(null)
+  const navigationLayerRef = useRef<LayerGroup | null>(null)
   const currentPositionMarkerRef = useRef<Marker | null>(null)
   const hasFittedCurrentPositionRef = useRef(false)
   const fittedMarkPositionsRef = useRef('')
@@ -163,7 +150,6 @@ export function CoursePreviewMap({
   const features = useMemo(() => buildCourseFeatures(marks, route), [marks, route])
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
-  const selectedPosition = selectedMark ? selectedMark.actual ?? selectedMark.target : undefined
 
   useEffect(() => {
     onPositionChangeRef.current = onSignalBoatPositionChange
@@ -203,6 +189,7 @@ export function CoursePreviewMap({
       L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map)
       courseLayerRef.current = L.layerGroup().addTo(map)
       markerLayerRef.current = L.layerGroup().addTo(map)
+      navigationLayerRef.current = L.layerGroup().addTo(map)
       frame = window.requestAnimationFrame(() => {
         if (!active) return
         map.invalidateSize(false)
@@ -222,6 +209,7 @@ export function CoursePreviewMap({
       mapRef.current = null
       courseLayerRef.current = null
       markerLayerRef.current = null
+      navigationLayerRef.current = null
     }
   }, [])
 
@@ -232,7 +220,9 @@ export function CoursePreviewMap({
 
     const drawCourse = () => {
       layer.clearLayers()
-      const compactLabels = map.getContainer().clientWidth <= 520 && map.getZoom() < 14.5
+      const compactMap = map.getContainer().clientWidth <= 520
+      const simplifiedMap = compactMap && (Boolean(navigationMarkId) || map.getZoom() < 14.25)
+      const compactLabels = compactMap && map.getZoom() < 14.5
       const occupiedLabels: LabelBox[] = marks.map((mark) => {
         const point = map.latLngToContainerPoint(toLatLng(mark.actual ?? mark.target))
         const width = mark.shortLabel === 'RC' ? 62 : mark.shortLabel === 'FIN' ? 50 : 40
@@ -257,8 +247,14 @@ export function CoursePreviewMap({
       features.courseSegments.features.forEach((feature) => {
         const offset = Number(feature.properties?.offset ?? 0)
         const positions = offsetLine(map, feature.geometry.coordinates, offset)
-        L.polyline(positions, { color: '#087ee8', dashArray: '10 6', weight: 4, opacity: 0.82, interactive: false }).addTo(layer)
-        if (positions.length < 2) return
+        L.polyline(positions, {
+          color: '#087ee8',
+          dashArray: '10 6',
+          weight: navigationMarkId ? 2 : 4,
+          opacity: navigationMarkId ? 0.28 : 0.82,
+          interactive: false,
+        }).addTo(layer)
+        if (positions.length < 2 || simplifiedMap) return
         const from = positions[0]
         const to = positions[positions.length - 1]
         const heading = bearingDegrees([from.lng, from.lat], [to.lng, to.lat])
@@ -274,6 +270,7 @@ export function CoursePreviewMap({
       features.gates.features.forEach((feature) => {
         L.polyline(feature.geometry.coordinates.map(toLatLng), { color: '#7b4bb7', dashArray: '6 5', weight: 4, interactive: false }).addTo(layer)
       })
+      if (simplifiedMap) return
       features.legLabels.features.forEach((feature) => {
         const position = toLatLng(feature.geometry.coordinates)
         const size: L.PointTuple = compactLabels ? [78, 24] : [120, 28]
@@ -285,7 +282,7 @@ export function CoursePreviewMap({
           keyboard: false,
         }).addTo(layer)
       })
-      if (map.getContainer().clientWidth <= 520 && map.getZoom() < 13.75) return
+      if (compactMap && map.getZoom() < 13.75) return
       features.turnLabels.features.forEach((feature) => {
         const position = toLatLng(feature.geometry.coordinates)
         const size: L.PointTuple = [58, 22]
@@ -304,7 +301,7 @@ export function CoursePreviewMap({
       map.off('zoomend', drawCourse)
       layer.clearLayers()
     }
-  }, [features, mapReady, marks])
+  }, [features, mapReady, marks, navigationMarkId])
 
   useEffect(() => {
     const map = mapRef.current
@@ -313,7 +310,7 @@ export function CoursePreviewMap({
     layer.clearLayers()
     marks.forEach((mark) => {
       const element = document.createElement('div')
-      element.className = `pre-event-map-mark ${mark.shortLabel === 'RC' ? 'is-signal-boat' : ''} ${mark.shortLabel === 'PIN' ? 'is-start-pin' : ''} ${mark.shortLabel === 'FIN' ? 'is-finish-boat' : ''} ${mark.shortLabel === 'F' ? 'is-finish-mark' : ''} ${mark.isGate ? 'is-gate' : ''} ${mark.shortLabel === 'RC' && editingSignalBoat ? 'is-editable' : ''} ${mark.actual ? 'is-recorded' : ''} ${mark.id === selectedMarkId ? 'is-selected' : ''} ${mark.id === navigationMarkId ? 'is-navigation-target' : ''}`
+      element.className = `pre-event-map-mark ${mark.shortLabel === 'RC' ? 'is-signal-boat' : ''} ${mark.shortLabel === 'PIN' ? 'is-start-pin' : ''} ${mark.shortLabel === 'FIN' ? 'is-finish-boat' : ''} ${mark.shortLabel === 'F' ? 'is-finish-mark' : ''} ${mark.isGate ? 'is-gate' : ''} ${mark.shortLabel === 'RC' && editingSignalBoat ? 'is-editable' : ''} ${mark.actual ? 'is-recorded' : ''} ${mark.id === selectedMarkId ? 'is-selected' : ''} ${mark.id === navigationMarkId ? 'is-navigation-target' : ''} ${navigationMarkId && mark.id !== navigationMarkId ? 'is-navigation-muted' : ''}`
       element.setAttribute('aria-label', mark.shortLabel === 'RC'
         ? editingSignalBoat ? '本部船・押したままドラッグして移動' : '本部船・右端（移動ロック中）'
         : mark.label)
@@ -324,7 +321,8 @@ export function CoursePreviewMap({
       element.appendChild(strong)
       element.appendChild(detail)
       const signalBoat = mark.shortLabel === 'RC'
-      const iconSize: L.PointTuple = signalBoat ? [64, 52] : [44, 44]
+      const compactMap = map.getContainer().clientWidth <= 520
+      const iconSize: L.PointTuple = compactMap ? [44, 44] : signalBoat ? [64, 52] : [44, 44]
       const marker = L.marker(toLatLng(mark.actual ?? mark.target), {
         autoPan: true,
         draggable: signalBoat && editingSignalBoat,
@@ -395,6 +393,41 @@ export function CoursePreviewMap({
 
   useEffect(() => {
     const map = mapRef.current
+    const layer = navigationLayerRef.current
+    if (!map || !layer || !mapReady) return
+    layer.clearLayers()
+    const targetMark = marks.find((mark) => mark.id === navigationMarkId)
+    if (!targetMark) return
+    const target = toLatLng(targetMark.actual ?? targetMark.target)
+    L.circleMarker(target, {
+      radius: 14,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#087ee8',
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(layer)
+    if (!currentPosition) {
+      map.flyTo(target, Math.max(map.getZoom(), 15), { animate: true, duration: 0.35 })
+      return
+    }
+    const current = toLatLng(currentPosition)
+    L.polyline([current, target], { color: '#ffffff', weight: 7, opacity: 0.92, interactive: false }).addTo(layer)
+    L.polyline([current, target], { color: '#087ee8', weight: 3, dashArray: '9 6', opacity: 0.95, interactive: false }).addTo(layer)
+    map.fitBounds(L.latLngBounds([current, target]), {
+      animate: true,
+      duration: 0.35,
+      maxZoom: 15.5,
+      paddingTopLeft: [52, 52],
+      paddingBottomRight: [52, 52],
+    })
+    return () => {
+      layer.clearLayers()
+    }
+  }, [currentPosition, mapReady, marks, navigationMarkId])
+
+  useEffect(() => {
+    const map = mapRef.current
     const container = containerRef.current
     if (!map || !container || !mapReady || typeof ResizeObserver === 'undefined') return
     let frame = 0
@@ -410,7 +443,7 @@ export function CoursePreviewMap({
   }, [mapReady])
 
   return (
-    <section className="pre-event-map" aria-label="入力条件から作成した推奨マーク配置">
+    <section className={`pre-event-map ${navigationActive ? 'is-navigating' : ''}`} aria-label="入力条件から作成した推奨マーク配置">
       <div ref={containerRef} className="pre-event-map__canvas" aria-label="推奨マーク配置の地図" />
       {mapError && (
         <div className="pre-event-map__compat-error" role="alert">
@@ -427,21 +460,7 @@ export function CoursePreviewMap({
         {coastClearance.status === 'safe' ? <ShieldCheck size={15} /> : <AlertTriangle size={15} />}
         <strong>{coastClearance.label}</strong>
       </div>
-      {selectedMark && selectedPosition ? (
-        <section className="pre-event-map__mark-card" aria-label={`${selectedMark.shortLabel}の座標と案内`}>
-          <header>
-            <span><MapPin size={16} /><strong>{selectedMark.shortLabel}</strong><small>{selectedMark.actual ? '記録座標' : '予定座標'}</small></span>
-            <button type="button" aria-label="マーク詳細を閉じる" onClick={onCloseMark}><X size={16} /></button>
-          </header>
-          <p><span>緯度 {selectedPosition[1].toFixed(7)}</span><span>経度 {selectedPosition[0].toFixed(7)}</span></p>
-          {navigationActive && <div className="pre-event-map__remaining"><Navigation size={16} /><span><small>このマークまで</small><strong>{navigationDistanceMetres === undefined ? '現在地を取得中' : `あと ${Math.round(navigationDistanceMetres).toLocaleString('ja-JP')} m`}</strong></span>{currentPositionAccuracy !== undefined && <small>精度 ±{Math.round(currentPositionAccuracy)}m</small>}</div>}
-          <div className="pre-event-map__mark-actions">
-            <button type="button" className={navigationActive ? 'is-active' : ''} onClick={() => navigationActive ? onStopNavigation() : onNavigateToMark(selectedMark)}><Navigation size={15} />{navigationActive ? '案内を終了' : 'ここに行く'}</button>
-            <button type="button" disabled={!currentPosition} onClick={onRecordMark}><LocateFixed size={15} />現在地で打つ</button>
-            {selectedMark.actual && <button type="button" className="is-danger" aria-label="端末内の記録座標を削除" onClick={onClearRecordedMark}><Trash2 size={15} /></button>}
-          </div>
-        </section>
-      ) : (
+      {!navigationActive && (
         <>
           <button
             type="button"
