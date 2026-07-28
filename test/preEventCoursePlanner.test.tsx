@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PreEventCoursePlanner } from '../src/components/PreEventCoursePlanner'
 import { recommendedCourseLength, totalLengthMetresFromFirstLeg } from '../src/course'
 
@@ -8,7 +8,28 @@ vi.mock('../src/coastClearance', () => ({
   findCoastClearSignalPosition: vi.fn(),
 }))
 
+afterEach(() => cleanup())
+
 describe('PreEventCoursePlanner mobile navigation', () => {
+  it('places course sharing beside event issuance in the mobile action footer', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+    const { container } = render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+    const footer = container.querySelector('.pre-event-mobile-action')
+
+    expect(footer).not.toBeNull()
+    const buttons = within(footer as HTMLElement).getAllByRole('button')
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0]).toHaveAccessibleName('コースだけを共有')
+    expect(buttons[1]).toHaveAccessibleName('大会URLを発行')
+
+    fireEvent.click(buttons[0])
+    await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'O2 コース設定',
+      url: expect.stringContaining('#course='),
+    })))
+  })
+
   it('separates the setup into course, position, and wind panels while keeping issuance available', async () => {
     const onIssueEvent = vi.fn()
     const { container } = render(

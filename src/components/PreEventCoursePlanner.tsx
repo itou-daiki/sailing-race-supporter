@@ -667,7 +667,10 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
 
       <footer className="pre-event-mobile-action">
         <span><small>{className}・{selectedPreset.displayCode}・総航程{enteredTotalKilometres.toFixed(1)}km</small><strong>第1レグ {plannedFirstLegKilometres.toFixed(2)} km</strong></span>
-        <button type="button" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={18} />大会URLを発行</button>
+        <div className="pre-event-mobile-action__buttons">
+          <button type="button" className="is-share" aria-label="コースだけを共有" disabled={firstLegLengthHasPendingChanges} onClick={() => void shareConfiguredCourse()}><Share2 size={18} />コースだけ共有</button>
+          <button type="button" className="is-issue" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={18} />大会URLを発行</button>
+        </div>
       </footer>
     </main>
   )
