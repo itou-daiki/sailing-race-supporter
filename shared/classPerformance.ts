@@ -61,6 +61,41 @@ function windSpeedFactor(windKnots: number): number {
   return 1.22
 }
 
+function adjustedLegSpeeds(className: SupportedSailingClass, windKnots: number) {
+  const profile = CLASS_PERFORMANCE_PROFILES.find((item) => item.className === className)
+  if (!profile) throw new Error(`Unsupported sailing class: ${className}`)
+  const factor = windSpeedFactor(windKnots)
+  return {
+    profile,
+    closeHauledVmg: profile.upwindKnotsAt8 * factor,
+    reach: profile.reachKnotsAt8 * factor,
+    downwindVmg: profile.downwindKnotsAt8 * factor,
+  }
+}
+
+export function estimatedCourseDurationMinutes(
+  className: SupportedSailingClass,
+  windKnots: number,
+  firstLegLengthMetres: number,
+  courseCode: CourseTemplate = className === 'スナイプ' ? 'W2' : 'O2',
+  finishLineMode: FinishLineMode = 'separate',
+  finishDistanceMetres?: number,
+): number {
+  const speeds = adjustedLegSpeeds(className, windKnots)
+  const distanceModel = courseSailingDistanceModel(courseCode, className, windKnots, finishLineMode, finishDistanceMetres)
+  const firstLegNauticalMiles = Math.max(0, firstLegLengthMetres) / 1_852
+  const fixedFinishNauticalMiles = distanceModel.fixedFinishDistanceMetres / 1_852
+  const finishSpeed = distanceModel.finishPointOfSail === 'reach' ? speeds.reach : speeds.downwindVmg
+  const durationHours =
+    firstLegNauticalMiles * (
+      distanceModel.closeHauledLegs / speeds.closeHauledVmg
+      + distanceModel.downwindLegs / speeds.downwindVmg
+      + distanceModel.reachLegs / speeds.reach
+    )
+    + fixedFinishNauticalMiles / finishSpeed
+  return durationHours * 60
+}
+
 export function recommendedCourseLength(
   className: SupportedSailingClass,
   windKnots: number,
@@ -69,14 +104,12 @@ export function recommendedCourseLength(
   finishLineMode: FinishLineMode = 'separate',
   finishDistanceMetres?: number,
 ): CourseLengthRecommendation {
-  const profile = CLASS_PERFORMANCE_PROFILES.find((item) => item.className === className)
-  if (!profile) throw new Error(`Unsupported sailing class: ${className}`)
-
-  const factor = windSpeedFactor(windKnots)
+  const speeds = adjustedLegSpeeds(className, windKnots)
+  const { profile } = speeds
   const distanceModel = courseSailingDistanceModel(courseCode, className, windKnots, finishLineMode, finishDistanceMetres)
-  const upwindSpeed = profile.upwindKnotsAt8 * factor
-  const downwindSpeed = profile.downwindKnotsAt8 * factor
-  const reachSpeed = profile.reachKnotsAt8 * factor
+  const upwindSpeed = speeds.closeHauledVmg
+  const downwindSpeed = speeds.downwindVmg
+  const reachSpeed = speeds.reach
   const durationHours = (targetMinutes ?? profile.targetMinutes) / 60
   const fixedFinishNauticalMiles = distanceModel.fixedFinishDistanceMetres / 1_852
   const finishSpeed = distanceModel.finishPointOfSail === 'reach' ? reachSpeed : downwindSpeed

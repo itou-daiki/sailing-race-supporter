@@ -3,6 +3,7 @@ import { resolveFinishDistanceMetres } from './finishDistance.js'
 import { recommendedStartLineLength } from './startLine.js'
 
 const EARTH_RADIUS_METRES = 6_371_008.8
+export const STANDARD_START_TO_REFERENCE_POINT_METRES = 0.05 * 1_852
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 const toDegrees = (radians: number) => (radians * 180) / Math.PI
 
@@ -134,11 +135,12 @@ export function generateCoursePlan(input: CoursePlanInput): CoursePlanNode[] {
   const gateWidth = input.gateWidthMetres ?? Math.min(180, Math.max(70, leg * 0.12))
   const lineLength = input.startLineLengthMetres
     ?? recommendedStartLineLength(input.className, input.participantCount, input.windSpeed)
-  const upwind = destinationPoint(center, leg, wind)
-  const innerGateOffset = Math.min(110, Math.max(70, leg * 0.09))
-  const innerGateCenter = destinationPoint(center, innerGateOffset, wind)
-  const trapezoidRunLength = leg - innerGateOffset
-  let lowerRoundingCenter = innerGateCenter
+  // `leg` is the operational reference-point-to-mark-1 distance (1–4 on a
+  // trapezoid), not the distance from the middle of the start line.
+  const referencePoint = destinationPoint(center, STANDARD_START_TO_REFERENCE_POINT_METRES, wind)
+  const upwind = destinationPoint(referencePoint, leg, wind)
+  const trapezoidRunLength = leg * 0.9
+  let lowerRoundingCenter = referencePoint
   const isSnipe = input.className === 'スナイプ'
   const nodes: CoursePlanNode[] = [
     { key: 'start-pin', label: 'スタート・ピン', nodeType: 'start', target: input.startLine?.pin ?? destinationPoint(center, lineLength / 2, wind - 90) },
@@ -212,7 +214,7 @@ export function generateCoursePlan(input: CoursePlanInput): CoursePlanNode[] {
       nodes.push({ key: 'mark-2', label: '2マーク', nodeType: 'single', target: mark2 })
     }
   } else if (!isSnipe && input.courseCode === 'I2') {
-    pushGateOrSingle('mark-4', '内側ゲート 4', innerGateCenter)
+    pushGateOrSingle('mark-4', '内側ゲート 4', referencePoint)
     const mark2 = destinationPoint(upwind, leg * 0.67, wind - 120)
     lowerRoundingCenter = destinationPoint(mark2, trapezoidRunLength, wind + 180)
     if (input.secondGate) {
@@ -228,8 +230,8 @@ export function generateCoursePlan(input: CoursePlanInput): CoursePlanNode[] {
     appendFinishLine(mark3p, wind + 135, finishDistance)
     return nodes
   } else if (!isSnipe && (input.courseCode === 'L2' || input.courseCode === 'L3')) {
-    pushGateOrSingle('mark-2', '下ゲート 2', innerGateCenter)
-    appendFinishLine(innerGateCenter, wind + 180, finishDistance)
+    pushGateOrSingle('mark-2', '下ゲート 2', referencePoint)
+    appendFinishLine(referencePoint, wind + 180, finishDistance)
     return nodes
   } else if ((isSnipe && (input.courseCode === 'O2' || input.courseCode === 'T2')) || input.courseCode === 'トライアングル') {
     const mark2 = destinationPoint(upwind, leg * 0.86, wind - 120)

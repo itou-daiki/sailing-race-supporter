@@ -1,5 +1,6 @@
 import { LocateFixed, MapPin, Navigation, Trash2, X } from 'lucide-react'
 import type { CourseMark } from '../domain'
+import { formatPositionDecimalMinutes, formatPositionDegreesMinutesSeconds } from '../coordinateEntry'
 
 interface PreEventMarkNavigationPanelProps {
   mark: CourseMark
@@ -49,8 +50,10 @@ export function PreEventMarkNavigationPanel({
       )}
 
       <p className="pre-event-mark-panel__coordinates">
-        <span>緯度 {position[1].toFixed(7)}</span>
-        <span>経度 {position[0].toFixed(7)}</span>
+        <strong>{formatPositionDecimalMinutes(position)}</strong>
+        <small>ハンディGPS形式・度＋小数分（WGS 84）</small>
+        <span>{formatPositionDegreesMinutesSeconds(position)}</span>
+        <small>度・分・秒</small>
       </p>
 
       <div className="pre-event-mark-panel__actions">

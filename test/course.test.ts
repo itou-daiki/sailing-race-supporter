@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bearingDegrees, distanceMetres, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength, recommendedStartLine, totalLengthMetresFromFirstLeg } from '../src/course'
+import { bearingDegrees, destinationPoint, distanceMetres, estimatedCourseDurationMinutes, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength, recommendedStartLine, STANDARD_START_TO_REFERENCE_POINT_METRES, totalLengthMetresFromFirstLeg } from '../src/course'
 import { DEMO_RACES } from '../src/domain'
 
 describe('course calculations', () => {
@@ -51,6 +51,19 @@ describe('course calculations', () => {
     ).toBeCloseTo(1, 6)
   })
 
+  it('estimates target time from a race officer-entered 1-mark distance', () => {
+    const recommendation = recommendedCourseLength('470', 8, 50, 'O2', 'separate', 0.15 * 1_852)
+    expect(estimatedCourseDurationMinutes(
+      '470',
+      8,
+      recommendation.firstLegKilometres * 1_000,
+      'O2',
+      'separate',
+      0.15 * 1_852,
+    )).toBeCloseTo(50, 8)
+    expect(estimatedCourseDurationMinutes('470', 8, 900, 'O2', 'separate', 0.15 * 1_852)).toBeLessThan(30)
+  })
+
   it('uses the real point-of-sail mix for reach-heavy and windward-leeward routes', () => {
     const triangle = recommendedCourseLength('スナイプ', 8, undefined, 'T2')
     const windwardLeeward = recommendedCourseLength('スナイプ', 8, undefined, 'W2')
@@ -79,8 +92,11 @@ describe('course calculations', () => {
     expect(plan.find((node) => node.key === 'start-rc')?.target).toEqual(signal)
     const mark1 = plan.find((node) => node.key === 'mark-1')
     expect(mark1).toBeDefined()
-    expect(bearingDegrees(midpoint(pin, signal), mark1!.target)).toBeCloseTo(0, 1)
-    expect(distanceMetres(midpoint(pin, signal), mark1!.target)).toBeCloseTo(
+    const startCenter = midpoint(pin, signal)
+    const referencePoint = destinationPoint(startCenter, STANDARD_START_TO_REFERENCE_POINT_METRES, 0)
+    expect(bearingDegrees(startCenter, mark1!.target)).toBeCloseTo(0, 1)
+    expect(distanceMetres(startCenter, referencePoint)).toBeCloseTo(0.05 * 1_852, 0)
+    expect(distanceMetres(referencePoint, mark1!.target)).toBeCloseTo(
       firstLegLengthMetresFromTotal(5_400, 'O2', '470'),
       -1,
     )

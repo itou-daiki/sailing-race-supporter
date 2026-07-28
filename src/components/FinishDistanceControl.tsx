@@ -23,8 +23,11 @@ export function FinishDistanceControl({
   onModeChange,
   onCustomNauticalMilesChange,
 }: FinishDistanceControlProps) {
+  const customHasValue = customNauticalMiles.trim() !== ''
   const customValue = Number(customNauticalMiles)
-  const customMetres = Number.isFinite(customValue) ? Math.round(nauticalMilesToMetres(customValue)) : undefined
+  const customMetres = customHasValue && Number.isFinite(customValue)
+    ? Math.round(nauticalMilesToMetres(customValue))
+    : undefined
   const customValid = customMetres !== undefined && isValidCustomFinishDistanceMetres(nauticalMilesToMetres(customValue))
 
   return (
@@ -42,8 +45,8 @@ export function FinishDistanceControl({
           disabled={disabled}
           onClick={() => onModeChange('world-sailing-standard')}
         >
-          <strong>標準 0.15 NM</strong>
-          <small>約{Math.round(WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES)} m</small>
+          <strong>標準 約{Math.round(WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES)} m</strong>
+          <small>0.15 NM</small>
         </button>
         <button
           type="button"
@@ -65,27 +68,29 @@ export function FinishDistanceControl({
               aria-label="3マークからフィニッシュまでの距離"
               type="number"
               inputMode="decimal"
-              min={MIN_CUSTOM_FINISH_DISTANCE_NM}
-              max={MAX_CUSTOM_FINISH_DISTANCE_NM}
-              step="0.01"
-              value={customNauticalMiles}
+              min={Math.round(nauticalMilesToMetres(MIN_CUSTOM_FINISH_DISTANCE_NM))}
+              max={Math.round(nauticalMilesToMetres(MAX_CUSTOM_FINISH_DISTANCE_NM))}
+              step="1"
+              value={customMetres ?? ''}
               aria-invalid={!customValid}
               disabled={disabled}
-              onChange={(event) => onCustomNauticalMilesChange(event.target.value)}
+              onChange={(event) => onCustomNauticalMilesChange(
+                event.target.value === '' ? '' : String(Number(event.target.value) / 1_852),
+              )}
             />
-            <b>NM</b>
+            <b>m</b>
           </span>
           <small className={customValid ? undefined : 'is-error'}>
             {customValid
-              ? `約${customMetres} m（${MIN_CUSTOM_FINISH_DISTANCE_NM.toFixed(2)}〜${MAX_CUSTOM_FINISH_DISTANCE_NM.toFixed(2)} NM）`
-              : `${MIN_CUSTOM_FINISH_DISTANCE_NM.toFixed(2)}〜${MAX_CUSTOM_FINISH_DISTANCE_NM.toFixed(2)} NMの範囲で入力してください`}
+              ? `${customMetres} m（${customValue.toFixed(2)} NM）`
+              : `${Math.round(nauticalMilesToMetres(MIN_CUSTOM_FINISH_DISTANCE_NM))}〜${Math.round(nauticalMilesToMetres(MAX_CUSTOM_FINISH_DISTANCE_NM))} mの範囲で入力してください`}
           </small>
         </label>
       )}
       <p>
         {mode === 'world-sailing-standard'
           ? `World Sailingのトラペゾイド基準 ${WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_NM.toFixed(2)} NMを使用します。`
-          : '入力値は推奨総航程・第1レグ・地図上のFIN–F位置に反映されます。'}
+          : '入力値は推定総航程・1マーク距離・地図上のFIN–F位置に反映されます。'}
       </p>
     </section>
   )

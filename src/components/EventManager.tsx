@@ -62,7 +62,8 @@ import { exportLocalEventData } from '../offlineStore'
 import { CoursePresetPicker } from './CoursePresetPicker'
 import { OwnerRecoveryKitPanel } from './OwnerRecoveryKitPanel'
 import { RaceAreaPicker } from './RaceAreaPicker'
-import { firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, type CourseTemplate } from '../course'
+import { firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
+import { formatPositionDecimalMinutes } from '../coordinateEntry'
 import type { EventCreationPlan } from '../eventClient'
 import {
   WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES,
@@ -177,7 +178,7 @@ export function EventManager({
   const [targetMinutes, setTargetMinutes] = useState(initialCreationPlan?.targetMinutes ?? 50)
   const [targetLengthKm, setTargetLengthKm] = useState(() => (
     (initialCreationPlan?.targetLengthMetres ?? recommendedCourseLength('470', 8).kilometres * 1_000) / 1_000
-  ).toFixed(1))
+  ).toFixed(6))
   const [firstWarningAt, setFirstWarningAt] = useState(localDateTime(defaultEventDay))
   const [centerLongitude, setCenterLongitude] = useState(String(initialCreationPlan?.signalBoatPosition[0] ?? DEFAULT_RACE_AREA_CENTER.longitude))
   const [centerLatitude, setCenterLatitude] = useState(String(initialCreationPlan?.signalBoatPosition[1] ?? DEFAULT_RACE_AREA_CENTER.latitude))
@@ -333,24 +334,24 @@ export function EventManager({
     setClassName(nextClass)
     setCourseCode(nextCode)
     setLowerGate(coursePresetForClass(nextClass, nextCode).route.some((point) => point.includes('S/')))
-    setTargetLengthKm(recommendedCourseLength(nextClass, windSpeed, targetMinutes, nextCode as CourseTemplate, finishLineMode, selectedFinishDistanceMetres).kilometres.toFixed(1))
+    setTargetLengthKm(recommendedCourseLength(nextClass, windSpeed, targetMinutes, nextCode as CourseTemplate, finishLineMode, selectedFinishDistanceMetres).kilometres.toFixed(6))
   }
 
   const changeCourse = (nextCode: string) => {
     setCourseCode(nextCode)
     setLowerGate(coursePresetForClass(className, nextCode).route.some((point) => point.includes('S/')))
-    setTargetLengthKm(recommendedCourseLength(className, windSpeed, targetMinutes, nextCode as CourseTemplate, finishLineMode, selectedFinishDistanceMetres).kilometres.toFixed(1))
+    setTargetLengthKm(recommendedCourseLength(className, windSpeed, targetMinutes, nextCode as CourseTemplate, finishLineMode, selectedFinishDistanceMetres).kilometres.toFixed(6))
   }
 
   const changeWindSpeed = (nextSpeed: number) => {
     const normalized = Math.min(40, Math.max(1, nextSpeed))
     setWindSpeed(normalized)
-    setTargetLengthKm(recommendedCourseLength(className, normalized, targetMinutes, courseCode as CourseTemplate, finishLineMode, finishDistanceMetres).kilometres.toFixed(1))
+    setTargetLengthKm(recommendedCourseLength(className, normalized, targetMinutes, courseCode as CourseTemplate, finishLineMode, finishDistanceMetres).kilometres.toFixed(6))
   }
 
   const changeFinishLineMode = (nextMode: 'separate' | 'shared-rc') => {
     setFinishLineMode(nextMode)
-    setTargetLengthKm(recommendedCourseLength(className, windSpeed, targetMinutes, courseCode as CourseTemplate, nextMode, selectedFinishDistanceMetres).kilometres.toFixed(1))
+    setTargetLengthKm(recommendedCourseLength(className, windSpeed, targetMinutes, courseCode as CourseTemplate, nextMode, selectedFinishDistanceMetres).kilometres.toFixed(6))
   }
 
   const changeFinishDistanceSelection = (nextMode: FinishDistanceMode) => {
@@ -365,7 +366,7 @@ export function EventManager({
       courseCode as CourseTemplate,
       finishLineMode,
       nextDistance,
-    ).kilometres.toFixed(1))
+    ).kilometres.toFixed(6))
   }
 
   const changeCustomFinishDistance = (nextValue: string) => {
@@ -379,13 +380,13 @@ export function EventManager({
       courseCode as CourseTemplate,
       finishLineMode,
       nextDistance,
-    ).kilometres.toFixed(1))
+    ).kilometres.toFixed(6))
   }
 
   const changeTargetMinutes = (nextMinutes: number) => {
     const normalized = Math.min(180, Math.max(15, nextMinutes))
     setTargetMinutes(normalized)
-    setTargetLengthKm(recommendedCourseLength(className, windSpeed, normalized, courseCode as CourseTemplate, finishLineMode, finishDistanceMetres).kilometres.toFixed(1))
+    setTargetLengthKm(recommendedCourseLength(className, windSpeed, normalized, courseCode as CourseTemplate, finishLineMode, finishDistanceMetres).kilometres.toFixed(6))
   }
 
   const changeStartsOn = (nextDate: string) => {
@@ -406,7 +407,7 @@ export function EventManager({
       setCreationStep(2)
       setError(
         finishDistanceSupported && !finishDistanceInputValid
-          ? 'フィニッシュ距離は0.05〜0.50 NMで指定してください'
+          ? 'フィニッシュ距離は93〜926 mで指定してください'
           : '1Rの予告予定は大会の開催期間内で指定してください',
       )
       return
@@ -1102,7 +1103,29 @@ export function EventManager({
                     <label className="event-field"><span>初期風速（kt）</span><input type="number" min="1" max="40" step="0.1" value={windSpeed} onChange={(event) => changeWindSpeed(Number(event.target.value))} /></label>
                     <label className="event-field"><span>参加艇数</span><input aria-label="参加艇数" type="number" min="1" max="300" step="1" inputMode="numeric" value={participantCount} onChange={(event) => setParticipantCount(Math.min(300, Math.max(1, Math.round(Number(event.target.value) || 1))))} /><small>全レースの初期値・レースごとに後から変更可</small></label>
                     <label className="event-field"><span>目標レース時間（分）</span><input type="number" min="15" max="180" step="1" value={targetMinutes} onChange={(event) => changeTargetMinutes(Number(event.target.value))} /><small>艇種・風速と合わせて推奨距離を計算</small></label>
-                    <label className="event-field"><span>初期推定総航程（km）</span><input type="number" min="0.5" max="30" step="0.1" value={targetLengthKm} onChange={(event) => setTargetLengthKm(event.target.value)} /><small>第1レグ 約{(firstLegLengthMetresFromTotal(Number(targetLengthKm) * 1_000, selectedCoursePreset.code as CourseTemplate, className, windSpeed, finishLineMode, finishDistanceMetres) / 1_000).toFixed(2)} km・艇種、風速、コースから算出</small></label>
+                    <label className="event-field">
+                      <span>1マークまでの距離（m）</span>
+                      <input
+                        aria-label="大会の1マークまでの距離（m）"
+                        type="number"
+                        min="250"
+                        max="3000"
+                        step="10"
+                        inputMode="numeric"
+                        value={Math.round(firstLegLengthMetresFromTotal(Number(targetLengthKm) * 1_000, selectedCoursePreset.code as CourseTemplate, className, windSpeed, finishLineMode, finishDistanceMetres))}
+                        onChange={(event) => setTargetLengthKm((
+                          totalLengthMetresFromFirstLeg(
+                            Number(event.target.value),
+                            selectedCoursePreset.code as CourseTemplate,
+                            className,
+                            windSpeed,
+                            finishLineMode,
+                            finishDistanceMetres,
+                          ) / 1_000
+                        ).toFixed(6))}
+                      />
+                      <small>RP→1マーク・推定総航程 約{Math.round(Number(targetLengthKm) * 1_000).toLocaleString('ja-JP')}m</small>
+                    </label>
                   </div>
                   <div className="event-start-line-recommendation">
                     <span><Anchor size={17} /><strong>推奨スタートライン {startLineRecommendation.metres} m</strong></span>
@@ -1112,7 +1135,7 @@ export function EventManager({
                 </section>
                 {!racePlanReady && <div className="event-step-readiness is-warning">
                   {finishDistanceSupported && !finishDistanceInputValid
-                    ? 'フィニッシュ距離を0.05〜0.50 NMで入力してください'
+                    ? 'フィニッシュ距離を93〜926 mで入力してください'
                     : '予告予定を大会の開催期間内にしてください'}
                 </div>}
                 <div className="event-wizard-actions"><button type="button" onClick={() => setCreationStep(1)}>戻る</button><button type="button" className="event-wizard-next" disabled={!racePlanReady} onClick={() => { setError(undefined); setCreationStep(3) }}>次へ：海面と確認</button></div>
@@ -1151,13 +1174,14 @@ export function EventManager({
                     <div><dt>運営体制</dt><dd>{operationModeOption(operationMode).label}</dd></div>
                     <div><dt>初期コース</dt><dd>{selectedCoursePreset.optionLabel}</dd></div>
                     <div><dt>ゲート</dt><dd>{lowerGate ? 'あり（S・P）' : 'なし（単一マーク）'}</dd></div>
-                    <div><dt>フィニッシュ</dt><dd>{finishLineMode === 'separate' ? finishDistanceSupported ? `別設置・3マークから${metresToNauticalMiles(finishDistanceMetres!).toFixed(2)} NM（約${Math.round(finishDistanceMetres!)} m）` : '別に設置（FIN艇＋F）' : '本船兼用（RC＋F・風下方向）'}</dd></div>
+                    <div><dt>フィニッシュ</dt><dd>{finishLineMode === 'separate' ? finishDistanceSupported ? `別設置・3マークから約${Math.round(finishDistanceMetres!)} m（${metresToNauticalMiles(finishDistanceMetres!).toFixed(2)} NM）` : '別に設置（FIN艇＋F）' : '本船兼用（RC＋F・風下方向）'}</dd></div>
                     <div><dt>初期風</dt><dd>{windDirection}°T・{windSpeed.toFixed(1)} kt</dd></div>
                     <div><dt>目標時間</dt><dd>{targetMinutes}分</dd></div>
-                    <div><dt>推定総航程</dt><dd>{Number(targetLengthKm).toFixed(1)} km</dd></div>
+                    <div><dt>1マーク距離</dt><dd>{Math.round(firstLegLengthMetresFromTotal(Number(targetLengthKm) * 1_000, selectedCoursePreset.code as CourseTemplate, className, windSpeed, finishLineMode, finishDistanceMetres)).toLocaleString('ja-JP')} m</dd></div>
+                    <div><dt>推定総航程</dt><dd>{Math.round(Number(targetLengthKm) * 1_000).toLocaleString('ja-JP')} m</dd></div>
                     <div><dt>スタートライン</dt><dd>推奨 {startLineRecommendation.metres} m</dd></div>
                     <div><dt>1R予告</dt><dd>{formatTimestamp(firstWarningAt)}</dd></div>
-                    <div><dt>本部船位置</dt><dd>{center ? `${center.latitude.toFixed(5)}, ${center.longitude.toFixed(5)}` : '未設定'}</dd></div>
+                    <div><dt>本部船位置</dt><dd>{center ? formatPositionDecimalMinutes([center.longitude, center.latitude]) : '未設定'}</dd></div>
                   </dl>
                 </section>
                 <div className="event-create-note"><CalendarDays size={17} /><p>固定共有URL、1R〜{raceCount}R、海面A、標準マーク、{operationMode === 'solo' ? 'ワンオペ運営艇1隻と兼務用タスク' : '担当別の運営ボートとタスク'}をまとめて作成します。発行直後に管理者復旧キットの保存を案内する場合があります。</p></div>

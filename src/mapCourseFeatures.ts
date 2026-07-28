@@ -174,14 +174,10 @@ export function buildCourseFeatures(marks: readonly CourseMark[], route?: readon
     [coordinateKey(from), coordinateKey(to)].sort().join('|')
   )
   const formatLegDistance = (metres: number) => (
-    metres < 1_000
-      ? `${Math.round(metres)} m · ${(metres / 1_852).toFixed(2)} NM`
-      : `${(metres / 1_000).toFixed(2)} km · ${(metres / 1_852).toFixed(2)} NM`
+    `${Math.round(metres).toLocaleString('ja-JP')} m · ${(metres / 1_852).toFixed(2)} NM`
   )
   const formatCompactLegDistance = (metres: number) => (
-    metres < 1_000
-      ? `${Math.round(metres)} m`
-      : `${(metres / 1_000).toFixed(2)} km`
+    `${Math.round(metres).toLocaleString('ja-JP')} m`
   )
   const includedLegs = new Set<string>()
   const segmentOccurrences = new Map<string, number>()

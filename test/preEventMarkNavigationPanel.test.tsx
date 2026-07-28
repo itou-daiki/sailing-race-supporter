@@ -32,6 +32,8 @@ describe('PreEventMarkNavigationPanel', () => {
     expect(screen.getByRole('region', { name: '1の座標と案内' })).toHaveClass('is-navigating')
     expect(screen.getByText('あと 128 m')).toBeInTheDocument()
     expect(screen.getByText('GPS ±6m')).toBeInTheDocument()
+    expect(screen.getByText('N33°17.7816′ E131°31.4148′')).toBeInTheDocument()
+    expect(screen.getByText('N33°17′46.89″ E131°31′24.89″')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '案内を終了' }))
     expect(onToggleNavigation).toHaveBeenCalledOnce()
   })

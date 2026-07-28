@@ -31,6 +31,11 @@ describe('course-only sharing', () => {
     expect(sharedCourseFromHash(new URL(url).hash)).toEqual(payload)
   })
 
+  it('preserves an RO-entered 1-mark distance workflow', () => {
+    const manualDistance = { ...payload, targetLengthMetres: 4_237.8, distanceBasis: 'first-mark-distance' as const }
+    expect(decodeSharedCourse(encodeSharedCourse(manualDistance))).toEqual(manualDistance)
+  })
+
   it('round-trips an optional custom finish distance while accepting old links without it', () => {
     const custom = { ...payload, finishLineMode: 'separate' as const, finishDistanceMetres: 0.25 * 1_852 }
     expect(decodeSharedCourse(encodeSharedCourse(custom))).toEqual(custom)

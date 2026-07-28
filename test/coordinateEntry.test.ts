@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   decimalMinuteTailParts,
   decimalTailParts,
+  formatCoordinateDecimalMinutes,
+  formatCoordinateDegreesMinutesSeconds,
+  formatPositionDecimalMinutes,
   positionFromDecimalMinuteTails,
   positionFromDecimalTails,
   positionFromFullDecimal,
@@ -28,6 +31,15 @@ describe('handheld GPS coordinate entry', () => {
     const position = positionFromDecimalMinuteTails([139.46638, 35.29455], '6735', '9835')
     expect(position[0]).toBeCloseTo(139.466391667, 9)
     expect(position[1]).toBeCloseTo(35.294558333, 9)
+  })
+
+  it('formats shared coordinates for handheld GPS and degree-minute-second readers', () => {
+    const position = [131.398321667, 31.549313333] as const
+    expect(formatCoordinateDecimalMinutes(position[1], 'latitude')).toBe('N31°32.9588′')
+    expect(formatCoordinateDecimalMinutes(position[0], 'longitude')).toBe('E131°23.8993′')
+    expect(formatPositionDecimalMinutes(position)).toBe('N31°32.9588′ E131°23.8993′')
+    expect(formatCoordinateDegreesMinutesSeconds(position[1], 'latitude')).toBe('N31°32′57.53″')
+    expect(formatCoordinateDegreesMinutesSeconds(position[0], 'longitude')).toBe('E131°23′53.96″')
   })
 
   it('keeps southern and western hemispheres in degree-minute mode', () => {

@@ -1,11 +1,12 @@
 import type { LngLat } from './domain'
-export { recommendedCourseLength } from '../shared/classPerformance.js'
+export { estimatedCourseDurationMinutes, recommendedCourseLength } from '../shared/classPerformance.js'
 export {
   courseLegDivisor,
   courseSailingDistanceModel,
   destinationPoint,
   firstLegLengthMetresFromTotal,
   generateCoursePlan,
+  STANDARD_START_TO_REFERENCE_POINT_METRES,
   totalLengthMetresFromFirstLeg,
 } from '../shared/courseGeometry.js'
 export { recommendedStartLine, recommendedStartLineLength } from '../shared/startLine.js'

@@ -11,6 +11,12 @@ export interface DecimalMinuteTailParts extends DecimalTailParts {
   hemisphere: 'N' | 'S' | 'E' | 'W'
 }
 
+function coordinateHemisphere(value: number, axis: 'latitude' | 'longitude'): 'N' | 'S' | 'E' | 'W' {
+  return axis === 'latitude'
+    ? (value < 0 ? 'S' : 'N')
+    : (value < 0 ? 'W' : 'E')
+}
+
 export function decimalTailParts(value: number): DecimalTailParts {
   if (!Number.isFinite(value)) throw new Error('基準座標が不正です')
   const sign = value < 0 ? '-' : ''
@@ -41,14 +47,50 @@ export function decimalMinuteTailParts(
   axis: 'latitude' | 'longitude',
 ): DecimalMinuteTailParts {
   const parts = decimalMinuteParts(value)
-  const hemisphere = axis === 'latitude'
-    ? (value < 0 ? 'S' : 'N')
-    : (value < 0 ? 'W' : 'E')
+  const hemisphere = coordinateHemisphere(value, axis)
   return {
     hemisphere,
     prefix: `${hemisphere} ${parts.degrees}°${String(parts.wholeMinutes).padStart(2, '0')}.`,
     tail: parts.tail,
   }
+}
+
+export function formatCoordinateDecimalMinutes(
+  value: number,
+  axis: 'latitude' | 'longitude',
+): string {
+  const parts = decimalMinuteParts(value)
+  const hemisphere = coordinateHemisphere(value, axis)
+  return `${hemisphere}${parts.degrees}°${String(parts.wholeMinutes).padStart(2, '0')}.${parts.tail}′`
+}
+
+export function formatCoordinateDegreesMinutesSeconds(
+  value: number,
+  axis: 'latitude' | 'longitude',
+): string {
+  if (!Number.isFinite(value)) throw new Error('基準座標が不正です')
+  const hemisphere = coordinateHemisphere(value, axis)
+  let degrees = Math.floor(Math.abs(value))
+  const rawMinutes = (Math.abs(value) - degrees) * 60
+  let minutes = Math.floor(rawMinutes)
+  let secondsHundredths = Math.round((rawMinutes - minutes) * 60 * 100)
+  if (secondsHundredths >= 6_000) {
+    secondsHundredths = 0
+    minutes += 1
+  }
+  if (minutes >= 60) {
+    minutes = 0
+    degrees += 1
+  }
+  return `${hemisphere}${degrees}°${String(minutes).padStart(2, '0')}′${(secondsHundredths / 100).toFixed(2).padStart(5, '0')}″`
+}
+
+export function formatPositionDecimalMinutes(position: LngLat): string {
+  return `${formatCoordinateDecimalMinutes(position[1], 'latitude')} ${formatCoordinateDecimalMinutes(position[0], 'longitude')}`
+}
+
+export function formatPositionDegreesMinutesSeconds(position: LngLat): string {
+  return `${formatCoordinateDegreesMinutesSeconds(position[1], 'latitude')} ${formatCoordinateDegreesMinutesSeconds(position[0], 'longitude')}`
 }
 
 function coordinateFromTail(reference: number, tail: string, label: string): number {

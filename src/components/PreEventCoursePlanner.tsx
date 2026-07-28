@@ -5,7 +5,7 @@ import {
   type LngLat,
   type SailingClass,
 } from '../domain'
-import { distanceMetres, firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
+import { distanceMetres, estimatedCourseDurationMinutes, firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, STANDARD_START_TO_REFERENCE_POINT_METRES, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
 import { coursePresetForClass, coursePresetsForClass, normalizeCoursePresetCode, type CoursePresetCode } from '../../shared/coursePresets'
 import { DEFAULT_RACE_AREA_CENTER } from '../../shared/defaultRaceArea'
 import type { EventCreationPlan } from '../eventClient'
@@ -82,7 +82,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const [windDirection, setWindDirection] = useState(importedCourse?.windDirection ?? 350)
   const [windSpeed, setWindSpeed] = useState(importedCourse?.windSpeed ?? 8)
   const [participantCount, setParticipantCount] = useState(importedCourse?.participantCount ?? 30)
-  const [distanceBasis, setDistanceBasis] = useState<'target-time' | 'wind-standard'>(importedCourse?.distanceBasis ?? 'target-time')
+  const [distanceBasis, setDistanceBasis] = useState<'target-time' | 'wind-standard' | 'first-mark-distance'>(importedCourse?.distanceBasis ?? 'target-time')
   const [targetMinutes, setTargetMinutes] = useState(importedCourse?.targetMinutes ?? defaultTargetMinutes(importedCourse?.className ?? '470'))
   const selectedPreset = coursePresetForClass(className, courseCode)
   const customFinishDistanceMetres = nauticalMilesToMetres(Number(customFinishDistanceNm))
@@ -97,24 +97,35 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     ? selectedFinishDistanceMetres
     : undefined
   const standardTargetMinutes = defaultTargetMinutes(className)
-  const effectiveTargetMinutes = distanceBasis === 'target-time' ? targetMinutes : standardTargetMinutes
+  const effectiveTargetMinutes = distanceBasis === 'wind-standard' ? standardTargetMinutes : targetMinutes
   const recommendation = useMemo(
     () => recommendedCourseLength(className, windSpeed, effectiveTargetMinutes, selectedPreset.code as CourseTemplate, finishLineMode, finishDistanceMetres),
     [className, effectiveTargetMinutes, finishDistanceMetres, finishLineMode, selectedPreset.code, windSpeed],
   )
-  const [courseLengthKm, setCourseLengthKm] = useState(() => importedCourse
-    ? (importedCourse.targetLengthMetres / 1_000).toFixed(2)
-    : recommendedCourseLength('470', 8, undefined, 'O2').kilometres.toFixed(2))
-  const [firstLegLengthDraftKm, setFirstLegLengthDraftKm] = useState(() => (
-    firstLegLengthMetresFromTotal(
-      Number(importedCourse ? importedCourse.targetLengthMetres : recommendedCourseLength('470', 8, undefined, 'O2').kilometres * 1_000),
-      selectedPreset.code as CourseTemplate,
-      className,
-      windSpeed,
-      finishLineMode,
-      finishDistanceMetres,
-    ) / 1_000
-  ).toFixed(2))
+  const [appliedFirstLegMetres, setAppliedFirstLegMetres] = useState(() => (
+    importedCourse
+      ? firstLegLengthMetresFromTotal(
+        importedCourse.targetLengthMetres,
+        selectedPreset.code as CourseTemplate,
+        className,
+        windSpeed,
+        finishLineMode,
+        finishDistanceMetres,
+      )
+      : recommendation.firstLegKilometres * 1_000
+  ))
+  const [firstLegLengthDraftMetres, setFirstLegLengthDraftMetres] = useState(() => String(Math.round(
+    importedCourse
+      ? firstLegLengthMetresFromTotal(
+        importedCourse.targetLengthMetres,
+        selectedPreset.code as CourseTemplate,
+        className,
+        windSpeed,
+        finishLineMode,
+        finishDistanceMetres,
+      )
+      : recommendation.firstLegKilometres * 1_000,
+  )))
   const [locationError, setLocationError] = useState<string>()
   const [coastCheck, setCoastCheck] = useState<{ pathKey: string; assessment: CoastClearanceAssessment }>({
     pathKey: '',
@@ -146,6 +157,14 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       ? [lng, lat]
       : undefined
   }, [latitude, longitude])
+  const courseLengthMetres = totalLengthMetresFromFirstLeg(
+    appliedFirstLegMetres,
+    selectedPreset.code as CourseTemplate,
+    className,
+    windSpeed,
+    finishLineMode,
+    finishDistanceMetres,
+  )
   const plan = useMemo<EventCreationPlan>(() => ({
     className,
     courseCode: selectedPreset.code,
@@ -155,10 +174,10 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     lowerGate,
     finishLineMode,
     finishDistanceMetres,
-    targetLengthMetres: Math.max(500, Number(courseLengthKm) * 1_000 || recommendation.kilometres * 1_000),
+    targetLengthMetres: Math.max(500, courseLengthMetres),
     targetMinutes: effectiveTargetMinutes,
     participantCount,
-  }), [className, courseLengthKm, effectiveTargetMinutes, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, participantCount, recommendation.kilometres, selectedPreset.code, windDirection, windSpeed])
+  }), [className, courseLengthMetres, effectiveTargetMinutes, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, participantCount, selectedPreset.code, windDirection, windSpeed])
   const startLineRecommendation = useMemo(
     () => recommendedStartLine(className, participantCount, windSpeed),
     [className, participantCount, windSpeed],
@@ -178,33 +197,51 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const coastClearance: CoastClearanceAssessment | { status: 'checking' } = coastCheck.pathKey === coursePathKey
     ? coastCheck.assessment
     : { status: 'checking' }
-  const enteredTotalKilometres = Math.max(0.5, Number(courseLengthKm) || recommendation.kilometres)
-  const plannedFirstLegKilometres = firstLegLengthMetresFromTotal(
-    enteredTotalKilometres * 1_000,
+  const enteredTotalMetres = Math.max(500, courseLengthMetres)
+  const plannedFirstLegMetres = firstLegLengthMetresFromTotal(
+    enteredTotalMetres,
     selectedPreset.code as CourseTemplate,
     className,
     windSpeed,
     finishLineMode,
     finishDistanceMetres,
-  ) / 1_000
-  const firstLegLengthDraftValue = Number(firstLegLengthDraftKm)
-  const firstLegLengthDraftValid = firstLegLengthDraftKm.trim() !== ''
+  )
+  const firstLegLengthDraftValue = Number(firstLegLengthDraftMetres)
+  const firstLegLengthDraftValid = firstLegLengthDraftMetres.trim() !== ''
     && Number.isFinite(firstLegLengthDraftValue)
-    && firstLegLengthDraftValue >= 0.25
-    && firstLegLengthDraftValue <= 3
+    && firstLegLengthDraftValue >= 250
+    && firstLegLengthDraftValue <= 3_000
   const firstLegLengthHasPendingChanges = !firstLegLengthDraftValid
-    || Math.abs(firstLegLengthDraftValue - plannedFirstLegKilometres) >= 0.005
+    || Math.abs(firstLegLengthDraftValue - plannedFirstLegMetres) >= 1
   const firstLegLengthUsesDefault = !firstLegLengthHasPendingChanges
-    && Math.abs(plannedFirstLegKilometres - recommendation.firstLegKilometres) < 0.005
-  const draftTotalLengthKilometres = firstLegLengthDraftValid
+    && Math.abs(plannedFirstLegMetres - recommendation.firstLegKilometres * 1_000) < 1
+  const draftTotalLengthMetres = firstLegLengthDraftValid
     ? totalLengthMetresFromFirstLeg(
-      firstLegLengthDraftValue * 1_000,
+      firstLegLengthDraftValue,
       selectedPreset.code as CourseTemplate,
       className,
       windSpeed,
       finishLineMode,
       finishDistanceMetres,
-    ) / 1_000
+    )
+    : undefined
+  const estimatedRaceMinutes = estimatedCourseDurationMinutes(
+    className,
+    windSpeed,
+    plannedFirstLegMetres,
+    selectedPreset.code as CourseTemplate,
+    finishLineMode,
+    finishDistanceMetres,
+  )
+  const draftEstimatedRaceMinutes = firstLegLengthDraftValid
+    ? estimatedCourseDurationMinutes(
+      className,
+      windSpeed,
+      firstLegLengthDraftValue,
+      selectedPreset.code as CourseTemplate,
+      finishLineMode,
+      finishDistanceMetres,
+    )
     : undefined
   const canIssueEvent = Boolean(
     parsedPosition
@@ -215,17 +252,20 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   )
 
   const setRecommendedCourseLength = (nextRecommendation: ReturnType<typeof recommendedCourseLength>) => {
-    setCourseLengthKm(nextRecommendation.kilometres.toFixed(2))
-    setFirstLegLengthDraftKm(nextRecommendation.firstLegKilometres.toFixed(2))
+    const nextFirstLegMetres = nextRecommendation.firstLegKilometres * 1_000
+    setAppliedFirstLegMetres(nextFirstLegMetres)
+    setFirstLegLengthDraftMetres(String(Math.round(nextFirstLegMetres)))
   }
 
   const applyFirstLegLength = () => {
-    if (!firstLegLengthDraftValid || draftTotalLengthKilometres === undefined) return
-    setCourseLengthKm(draftTotalLengthKilometres.toFixed(6))
-    setFirstLegLengthDraftKm(firstLegLengthDraftValue.toFixed(2))
+    if (!firstLegLengthDraftValid || draftTotalLengthMetres === undefined) return
+    setDistanceBasis('first-mark-distance')
+    setAppliedFirstLegMetres(firstLegLengthDraftValue)
+    setFirstLegLengthDraftMetres(String(Math.round(firstLegLengthDraftValue)))
   }
 
   const resetFirstLegLengthToDefault = () => {
+    if (distanceBasis === 'first-mark-distance') setDistanceBasis('target-time')
     setRecommendedCourseLength(recommendation)
   }
 
@@ -235,26 +275,34 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     setClassName(nextClass)
     setCourseCode(nextCode)
     setLowerGate(preset.route.some((point) => point.includes('S/')))
-    const nextMinutes = distanceBasis === 'target-time' ? targetMinutes : defaultTargetMinutes(nextClass)
-    setRecommendedCourseLength(recommendedCourseLength(nextClass, windSpeed, nextMinutes, preset.code as CourseTemplate, finishLineMode, selectedFinishDistanceMetres))
+    if (distanceBasis !== 'first-mark-distance') {
+      const nextMinutes = distanceBasis === 'target-time' ? targetMinutes : defaultTargetMinutes(nextClass)
+      setRecommendedCourseLength(recommendedCourseLength(nextClass, windSpeed, nextMinutes, preset.code as CourseTemplate, finishLineMode, selectedFinishDistanceMetres))
+    }
   }
 
   const changeCourse = (nextCode: CoursePresetCode) => {
     const preset = coursePresetForClass(className, nextCode)
     setCourseCode(nextCode)
     setLowerGate(preset.route.some((point) => point.includes('S/')))
-    setRecommendedCourseLength(recommendedCourseLength(className, windSpeed, effectiveTargetMinutes, preset.code as CourseTemplate, finishLineMode, selectedFinishDistanceMetres))
+    if (distanceBasis !== 'first-mark-distance') {
+      setRecommendedCourseLength(recommendedCourseLength(className, windSpeed, effectiveTargetMinutes, preset.code as CourseTemplate, finishLineMode, selectedFinishDistanceMetres))
+    }
   }
 
   const changeWindSpeed = (nextSpeed: number) => {
     const normalized = Math.min(40, Math.max(1, nextSpeed))
     setWindSpeed(normalized)
-    setRecommendedCourseLength(recommendedCourseLength(className, normalized, effectiveTargetMinutes, selectedPreset.code as CourseTemplate, finishLineMode, finishDistanceMetres))
+    if (distanceBasis !== 'first-mark-distance') {
+      setRecommendedCourseLength(recommendedCourseLength(className, normalized, effectiveTargetMinutes, selectedPreset.code as CourseTemplate, finishLineMode, finishDistanceMetres))
+    }
   }
 
   const changeFinishLineMode = (nextMode: 'separate' | 'shared-rc') => {
     setFinishLineMode(nextMode)
-    setRecommendedCourseLength(recommendedCourseLength(className, windSpeed, effectiveTargetMinutes, selectedPreset.code as CourseTemplate, nextMode, selectedFinishDistanceMetres))
+    if (distanceBasis !== 'first-mark-distance') {
+      setRecommendedCourseLength(recommendedCourseLength(className, windSpeed, effectiveTargetMinutes, selectedPreset.code as CourseTemplate, nextMode, selectedFinishDistanceMetres))
+    }
   }
 
   const changeFinishDistanceSelection = (nextMode: FinishDistanceMode) => {
@@ -262,33 +310,38 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       ? customFinishDistanceMetres
       : WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES
     setFinishDistanceSelection(nextMode)
-    setRecommendedCourseLength(recommendedCourseLength(
-      className,
-      windSpeed,
-      effectiveTargetMinutes,
-      selectedPreset.code as CourseTemplate,
-      finishLineMode,
-      nextDistance,
-    ))
+    if (distanceBasis !== 'first-mark-distance') {
+      setRecommendedCourseLength(recommendedCourseLength(
+        className,
+        windSpeed,
+        effectiveTargetMinutes,
+        selectedPreset.code as CourseTemplate,
+        finishLineMode,
+        nextDistance,
+      ))
+    }
   }
 
   const changeCustomFinishDistance = (nextValue: string) => {
     setCustomFinishDistanceNm(nextValue)
     const nextDistance = nauticalMilesToMetres(Number(nextValue))
     if (!isValidCustomFinishDistanceMetres(nextDistance)) return
-    setRecommendedCourseLength(recommendedCourseLength(
-      className,
-      windSpeed,
-      effectiveTargetMinutes,
-      selectedPreset.code as CourseTemplate,
-      finishLineMode,
-      nextDistance,
-    ))
+    if (distanceBasis !== 'first-mark-distance') {
+      setRecommendedCourseLength(recommendedCourseLength(
+        className,
+        windSpeed,
+        effectiveTargetMinutes,
+        selectedPreset.code as CourseTemplate,
+        finishLineMode,
+        nextDistance,
+      ))
+    }
   }
 
-  const changeDistanceBasis = (nextBasis: 'target-time' | 'wind-standard') => {
-    const nextMinutes = nextBasis === 'target-time' ? targetMinutes : standardTargetMinutes
+  const changeDistanceBasis = (nextBasis: 'target-time' | 'wind-standard' | 'first-mark-distance') => {
     setDistanceBasis(nextBasis)
+    if (nextBasis === 'first-mark-distance') return
+    const nextMinutes = nextBasis === 'target-time' ? targetMinutes : standardTargetMinutes
     setRecommendedCourseLength(recommendedCourseLength(className, windSpeed, nextMinutes, selectedPreset.code as CourseTemplate, finishLineMode, finishDistanceMetres))
   }
 
@@ -405,11 +458,11 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
 
   useEffect(() => {
     if (coastClearance.status !== 'unsafe' || !parsedPosition || relocatingCourse) return
-    const adjustmentKey = [parsedPosition.join(','), selectedPreset.code, windDirection, courseLengthKm, lowerGate, finishLineMode, finishDistanceMetres].join('|')
+    const adjustmentKey = [parsedPosition.join(','), selectedPreset.code, windDirection, courseLengthMetres, lowerGate, finishLineMode, finishDistanceMetres].join('|')
     if (automaticAdjustmentKeyRef.current === adjustmentKey) return
     automaticAdjustmentKeyRef.current = adjustmentKey
     void relocateCourseOffshore()
-  }, [coastClearance.status, courseLengthKm, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, relocateCourseOffshore, relocatingCourse, selectedPreset.code, windDirection])
+  }, [coastClearance.status, courseLengthMetres, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, relocateCourseOffshore, relocatingCourse, selectedPreset.code, windDirection])
 
   const coastClearanceDisplay = relocatingCourse
     ? { status: 'checking' as const, label: '300m確保へ沖側に補正中' }
@@ -507,7 +560,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
           <div className="pre-event-mobile-overview" aria-label="現在の設定概要">
             <span><small>艇種・コース</small><strong>{className}・{selectedPreset.displayCode}</strong></span>
             <span><small>風</small><strong>{windDirection}°T・{windSpeed.toFixed(1)}kt</strong></span>
-            <span><small>第1レグ</small><strong>{plannedFirstLegKilometres.toFixed(2)}km</strong></span>
+            <span><small>1マーク距離</small><strong>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
           </div>
 
           {selectedMark && (
@@ -567,7 +620,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
                 onCustomNauticalMilesChange={changeCustomFinishDistance}
               />
             )}
-            <p className="pre-event-course-summary"><strong>{finishLineMode === 'separate' ? '大会向け・独立フィニッシュ' : '練習向け・FIN艇不要'}</strong><span>{finishLineMode === 'separate' ? finishDistanceSupported ? `3マークから${metresToNauticalMiles(finishDistanceMetres!).toFixed(2)} NM（約${Math.round(finishDistanceMetres!)} m）先にFIN–Fラインを設定します。` : '最終マークから独立したFIN–Fラインを設定します。' : 'RCから風下へFマークを置き、緑のフィニッシュラインを作ります。'}</span></p>
+            <p className="pre-event-course-summary"><strong>{finishLineMode === 'separate' ? '大会向け・独立フィニッシュ' : '練習向け・FIN艇不要'}</strong><span>{finishLineMode === 'separate' ? finishDistanceSupported ? `3マークから約${Math.round(finishDistanceMetres!)} m（${metresToNauticalMiles(finishDistanceMetres!).toFixed(2)} NM）先にFIN–Fラインを設定します。` : '最終マークから独立したFIN–Fラインを設定します。' : 'RCから風下へFマークを置き、緑のフィニッシュラインを作ります。'}</span></p>
           </section>
 
           <section className={`pre-event-step-panel ${mobileStep === 'position' ? 'is-mobile-active' : ''}`} data-mobile-panel="position">
@@ -590,44 +643,71 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
             <header><b>3</b><span><strong>風向・風速</strong><small>風が吹いてくる方向・真方位</small></span></header>
             <div className="pre-event-gate pre-event-distance-basis" role="radiogroup" aria-label="推奨距離の決め方">
               <span>距離の決め方</span>
-              <button type="button" role="radio" aria-checked={distanceBasis === 'target-time'} className={distanceBasis === 'target-time' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('target-time')}>目標時間を優先</button>
-              <button type="button" role="radio" aria-checked={distanceBasis === 'wind-standard'} className={distanceBasis === 'wind-standard' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('wind-standard')}>風速から標準距離</button>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'target-time'} className={distanceBasis === 'target-time' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('target-time')}>目標時間から</button>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'wind-standard'} className={distanceBasis === 'wind-standard' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('wind-standard')}>風速の標準</button>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'first-mark-distance'} className={distanceBasis === 'first-mark-distance' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('first-mark-distance')}>1マーク距離を入力</button>
             </div>
             <div className="pre-event-field-grid">
               <label><span>風向（°T）</span><input type="number" min="0" max="359" inputMode="numeric" value={windDirection} onChange={(event) => setWindDirection(Math.min(359, Math.max(0, Number(event.target.value))))} /></label>
               <label><span>風速（kt）</span><input type="number" min="1" max="40" step="0.1" inputMode="decimal" value={windSpeed} onChange={(event) => changeWindSpeed(Number(event.target.value))} /></label>
-              <label><span>目標レース時間（分）</span><input aria-label="目標レース時間（分）" type="number" min="15" max="180" step="1" inputMode="numeric" value={distanceBasis === 'target-time' ? targetMinutes : standardTargetMinutes} disabled={distanceBasis === 'wind-standard'} onChange={(event) => changeTargetMinutes(Number(event.target.value))} /><small>{distanceBasis === 'target-time' ? 'この時間から推奨距離を逆算' : `${className}の標準 ${standardTargetMinutes}分を使用`}</small></label>
+              <label><span>目標レース時間（分）</span><input aria-label="目標レース時間（分）" type="number" min="15" max="180" step="1" inputMode="numeric" value={distanceBasis === 'wind-standard' ? standardTargetMinutes : targetMinutes} disabled={distanceBasis === 'wind-standard'} onChange={(event) => changeTargetMinutes(Number(event.target.value))} /><small>{distanceBasis === 'target-time' ? 'この時間から推奨距離を逆算' : distanceBasis === 'wind-standard' ? `${className}の標準 ${standardTargetMinutes}分を使用` : '入力距離から出る見込み時間との比較用'}</small></label>
             </div>
             <label className="pre-event-wind-slider"><span><Wind size={15} />{formatWindSpeedDual(windSpeed)}</span><input type="range" min="1" max="25" step="0.5" value={windSpeed} onChange={(event) => changeWindSpeed(Number(event.target.value))} /></label>
           </section>
 
           <section className={`pre-event-result pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind-result">
-            <span>艇種・風速・コース別の推奨第1レグ</span>
-            <strong>{recommendation.firstLegKilometres.toFixed(2)} km</strong>
-            <small>{recommendation.firstLegNauticalMiles.toFixed(2)} NM・目標時間 {effectiveTargetMinutes}分・{distanceBasis === 'target-time' ? '時間優先' : '風速基準'}</small>
+            <span>現在の1マーク距離から算出</span>
+            <strong>約{estimatedRaceMinutes.toFixed(1)}分</strong>
+            <small>目標 {effectiveTargetMinutes}分・推定総航程 {Math.round(enteredTotalMetres).toLocaleString('ja-JP')}m</small>
+            <p className="pre-event-recommended-leg">
+              <span>艇種・風速・目標時間による推奨</span>
+              <b>{Math.round(recommendation.firstLegKilometres * 1_000).toLocaleString('ja-JP')} m</b>
+              <small>{className}・{formatWindSpeedDual(windSpeed)}・{effectiveTargetMinutes}分・低信頼の初期値</small>
+            </p>
             <dl className="pre-event-speed-breakdown" aria-label="推奨距離の計算内訳">
               <div><dt>クローズVMG</dt><dd>{recommendation.legSpeedsKnots.closeHauledVmg.toFixed(1)} kt <small>{Math.round(recommendation.legDistanceShare.closeHauled * 100)}%</small></dd></div>
               <div><dt>リーチ艇速</dt><dd>{recommendation.legSpeedsKnots.reach.toFixed(1)} kt <small>{Math.round(recommendation.legDistanceShare.reach * 100)}%</small></dd></div>
               <div><dt>フリーVMG</dt><dd>{recommendation.legSpeedsKnots.downwindVmg.toFixed(1)} kt <small>{Math.round(recommendation.legDistanceShare.downwind * 100)}%</small></dd></div>
             </dl>
-            <p className="pre-event-total-distance"><span>推定総航程</span><b>{recommendation.kilometres.toFixed(1)} km / {recommendation.nauticalMiles.toFixed(2)} NM</b><small>スタートからフィニッシュまで艇が帆走する概算距離</small></p>
-            <section className={`pre-event-leg-length-editor ${firstLegLengthHasPendingChanges ? 'has-pending' : 'is-applied'}`} aria-label="第1レグ長の変更">
+            <p className="pre-event-total-distance"><span>入力を反映した推定総航程</span><b>{Math.round(enteredTotalMetres).toLocaleString('ja-JP')} m</b><small>{(enteredTotalMetres / 1_000).toFixed(2)} km・{(enteredTotalMetres / 1_852).toFixed(2)} NM／地図の各レグもmを先に表示</small></p>
+            {(selectedPreset.code === 'O2' || selectedPreset.code === 'I2') && (
+              <section className="pre-event-course-dimensions" aria-label="トラペゾイドの設標寸法">
+                <header><strong>設標寸法</strong><small>RP（4マーク相当）基準</small></header>
+                <dl>
+                  <div><dt>1–4</dt><dd>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</dd></div>
+                  <div><dt>1–2</dt><dd>{Math.round(plannedFirstLegMetres * 0.67).toLocaleString('ja-JP')}m</dd></div>
+                  <div><dt>2–3</dt><dd>{Math.round(plannedFirstLegMetres * 0.9).toLocaleString('ja-JP')}m</dd></div>
+                  <div><dt>Start–4</dt><dd>{Math.round(STANDARD_START_TO_REFERENCE_POINT_METRES)}m</dd></div>
+                  <div><dt>3–Finish</dt><dd>{finishDistanceMetres === undefined ? '本船兼用' : `${Math.round(finishDistanceMetres)}m`}</dd></div>
+                </dl>
+                <small>実際のStart→1帆走レグは約{Math.round(plannedFirstLegMetres + STANDARD_START_TO_REFERENCE_POINT_METRES).toLocaleString('ja-JP')}mです。</small>
+              </section>
+            )}
+            <section className={`pre-event-leg-length-editor ${firstLegLengthHasPendingChanges ? 'has-pending' : 'is-applied'}`} aria-label="1マーク距離の変更">
+              <header>
+                <span><b>現場で決めた距離を優先</b><small>{selectedPreset.code === 'O2' || selectedPreset.code === 'I2' ? 'RP（4マーク相当）→1マーク' : '風下側リファレンスポイント→1マーク'}の上下レグ</small></span>
+              </header>
               <label className="pre-event-length">
-                <span>第1レグの長さ（km）</span>
+                <span>1マークまでの距離（m）</span>
                 <input
-                  aria-label="第1レグの長さ（km）"
+                  aria-label="1マークまでの距離（m）"
                   type="number"
-                  min="0.25"
-                  max="3"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={firstLegLengthDraftKm}
-                  onChange={(event) => setFirstLegLengthDraftKm(event.target.value)}
+                  min="250"
+                  max="3000"
+                  step="10"
+                  inputMode="numeric"
+                  value={firstLegLengthDraftMetres}
+                  onChange={(event) => {
+                    setDistanceBasis('first-mark-distance')
+                    setFirstLegLengthDraftMetres(event.target.value)
+                  }}
                 />
-                <small>{draftTotalLengthKilometres === undefined ? '0.25〜3.00 kmで入力してください' : `反映後の推定総航程 ${draftTotalLengthKilometres.toFixed(2)} km`}</small>
+                <small>{draftTotalLengthMetres === undefined || draftEstimatedRaceMinutes === undefined
+                  ? '250〜3,000 mで入力してください'
+                  : `反映後：総航程 約${Math.round(draftTotalLengthMetres).toLocaleString('ja-JP')}m・見込み 約${draftEstimatedRaceMinutes.toFixed(1)}分`}</small>
               </label>
               <div className="pre-event-leg-length-actions">
-                <button type="button" className="is-apply" disabled={!firstLegLengthDraftValid || !firstLegLengthHasPendingChanges} onClick={applyFirstLegLength}><Check size={16} />この長さを地図に反映</button>
+                <button type="button" className="is-apply" disabled={!firstLegLengthDraftValid || !firstLegLengthHasPendingChanges} onClick={applyFirstLegLength}><Check size={16} />この距離を全マークに反映</button>
                 <button type="button" className="is-reset" disabled={firstLegLengthUsesDefault} onClick={resetFirstLegLengthToDefault}><RotateCcw size={15} />デフォルトに戻す</button>
               </div>
               <p className={!firstLegLengthDraftValid ? 'is-error' : firstLegLengthHasPendingChanges ? 'is-pending' : 'is-applied'} aria-live="polite">
@@ -636,8 +716,8 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
                   : firstLegLengthHasPendingChanges
                     ? 'まだ地図へ反映していません。反映ボタンを押してください。'
                     : firstLegLengthUsesDefault
-                      ? `デフォルトを反映中：第1レグ ${plannedFirstLegKilometres.toFixed(2)} km`
-                      : `手動設定を反映中：第1レグ ${plannedFirstLegKilometres.toFixed(2)} km`}
+                      ? `推奨値を反映中：1マーク距離 ${Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')} m`
+                      : `手動設定を反映中：1マーク距離 ${Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')} m・見込み約${estimatedRaceMinutes.toFixed(1)}分`}
               </p>
             </section>
             <button type="button" className="pre-event-share-course" disabled={firstLegLengthHasPendingChanges} onClick={() => void shareConfiguredCourse()}><Share2 size={18} />この設定コースだけを共有</button>
@@ -666,7 +746,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       </div>
 
       <footer className="pre-event-mobile-action">
-        <span><small>{className}・{selectedPreset.displayCode}・総航程{enteredTotalKilometres.toFixed(1)}km</small><strong>第1レグ {plannedFirstLegKilometres.toFixed(2)} km</strong></span>
+        <span><small>{className}・{selectedPreset.displayCode}・見込み{estimatedRaceMinutes.toFixed(1)}分</small><strong>1マーク {Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
         <div className="pre-event-mobile-action__buttons">
           <button type="button" className="is-share" aria-label="コースだけを共有" disabled={firstLegLengthHasPendingChanges} onClick={() => void shareConfiguredCourse()}><Share2 size={18} />コースだけ共有</button>
           <button type="button" className="is-issue" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={18} />大会URLを発行</button>

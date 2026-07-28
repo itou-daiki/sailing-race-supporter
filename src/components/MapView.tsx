@@ -27,6 +27,7 @@ import { passageVisitKey } from '../passages'
 import {
   decimalMinuteTailParts,
   decimalTailParts,
+  formatPositionDecimalMinutes,
   positionFromDecimalMinuteTails,
   positionFromDecimalTails,
   positionFromFullDecimal,
@@ -212,6 +213,7 @@ export function MapView({
   const initialFeaturesRef = useRef(features)
   const initialCenterRef = useRef<LngLat>(raceAreaCenter ?? marks[0]?.actual ?? marks[0]?.target ?? [131.5221959, 33.2786648])
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
+  const selectedMarkPosition = selectedMark ? selectedMark.actual ?? selectedMark.target : undefined
   const mapPlacementMode = Boolean(selectedMark && mapPlacementMarkId === selectedMark.id)
   const selectedIsStartEndpoint = selectedMark?.label === 'スタート・ピン' || selectedMark?.label === 'シグナルボート'
   const markDetailsExpanded = Boolean(selectedMarkId && expandedMarkId === selectedMarkId)
@@ -872,9 +874,10 @@ export function MapView({
                 {selectedMark.actual && `・計画差 ${Math.round(distanceMetres(selectedMark.target, selectedMark.actual))}m`}
               </small>
             </> : <small className="selected-mark__navigation">運営ボート位置未取得・時刻記録は利用可能</small>}
+            {selectedMarkPosition && <small className="selected-mark__coordinate">{formatPositionDecimalMinutes(selectedMarkPosition)}・WGS 84</small>}
             {verificationDifference !== undefined && <small className="mark-verification-status"><BadgeCheck size={12} /> 別位置観測との差 {verificationDifference.toFixed(1)}m</small>}
-            {selectedMark.recoveryPosition && <small className="mark-recovery-status"><Anchor size={12} /> 回収地点 {selectedMark.recoveryPosition[1].toFixed(5)}, {selectedMark.recoveryPosition[0].toFixed(5)}</small>}
-            {selectedGate && <small className="gate-metrics">{selectedGate.actual ? '実測' : '計画'}ゲート 幅 {Math.round(distanceMetres(selectedGate.positions[0], selectedGate.positions[1]))}m・方位 {formatTrueBearing(bearingDegrees(selectedGate.positions[0], selectedGate.positions[1]))}・中央 {selectedGate.center[1].toFixed(5)}, {selectedGate.center[0].toFixed(5)}</small>}
+            {selectedMark.recoveryPosition && <small className="mark-recovery-status"><Anchor size={12} /> 回収地点 {formatPositionDecimalMinutes(selectedMark.recoveryPosition)}</small>}
+            {selectedGate && <small className="gate-metrics">{selectedGate.actual ? '実測' : '計画'}ゲート 幅 {Math.round(distanceMetres(selectedGate.positions[0], selectedGate.positions[1]))}m・方位 {formatTrueBearing(bearingDegrees(selectedGate.positions[0], selectedGate.positions[1]))}・中央 {formatPositionDecimalMinutes(selectedGate.center)}</small>}
             {selectedWindReading && <small className={`mark-wind-status ${(selectedWindAge ?? 0) > 300 ? 'is-stale' : ''}`}>
               <Wind size={12} /> マーク別実測 {formatTrueBearing(selectedWindReading.observation.directionDegrees)}・{formatWindSpeedDual(selectedWindReading.observation.speedKnots)}
               ・{selectedWindBoat?.name ?? selectedWindReading.observation.source}・{freshnessLabel(selectedWindAge ?? 0)}
@@ -1002,7 +1005,7 @@ export function MapView({
                 <label><span>GPS表示精度（m・任意）</span><input aria-label="ハンディGPS表示精度" type="number" min="0" max="10000" step="0.1" value={manualAccuracy} onChange={(event) => setManualAccuracy(event.target.value)} /></label>
               </div>
               <label className="manual-position-note"><span>メモ</span><input aria-label="ハンディGPS位置メモ" value={manualNote} maxLength={120} onChange={(event) => setManualNote(event.target.value)} /></label>
-              {manualPreview && <small className="manual-position-preview">入力結果 {manualPreview[1].toFixed(6)}, {manualPreview[0].toFixed(6)}・計画差 {Math.round(manualTargetDifference ?? 0)}m</small>}
+              {manualPreview && <small className="manual-position-preview">入力結果 {formatPositionDecimalMinutes(manualPreview)}・計画差 {Math.round(manualTargetDifference ?? 0)}m</small>}
               {(manualTargetDifference ?? 0) > 1_000 && <label className="manual-position-confirm"><input type="checkbox" checked={manualDifferenceConfirmed} onChange={(event) => setManualDifferenceConfirmed(event.target.checked)} /> 計画位置から1km以上離れていることを確認</label>}
               {manualEntryError && !manualDatumError && <small className="manual-position-error" role="alert">{manualEntryError}</small>}
               <button type="submit" className="manual-position-submit">この座標を投下地点として記録</button>
