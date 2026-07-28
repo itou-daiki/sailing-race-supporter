@@ -174,7 +174,7 @@ export function buildCourseFeatures(marks: readonly CourseMark[], route?: readon
     [coordinateKey(from), coordinateKey(to)].sort().join('|')
   )
   const formatLegDistance = (metres: number) => (
-    `${Math.round(metres).toLocaleString('ja-JP')} m · ${(metres / 1_852).toFixed(2)} NM`
+    `${Math.round(metres).toLocaleString('ja-JP')} m`
   )
   const formatCompactLegDistance = (metres: number) => (
     `${Math.round(metres).toLocaleString('ja-JP')} m`

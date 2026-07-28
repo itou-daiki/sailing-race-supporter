@@ -2131,7 +2131,7 @@ export default function App() {
             </label>
             <div className="course-advisor__result">
               <strong>{Math.round(recommendation.firstLegKilometres * 1_000).toLocaleString('ja-JP')} m</strong>
-              <span>総航程 約{Math.round(recommendation.kilometres * 1_000).toLocaleString('ja-JP')}m・{recommendation.firstLegNauticalMiles.toFixed(2)} NM・暫定/低信頼</span>
+              <span>総航程 約{Math.round(recommendation.kilometres * 1_000).toLocaleString('ja-JP')}m・暫定/低信頼</span>
             </div>
             <button type="button" onClick={openCourseSettings}><Settings2 size={16} /> 詳細設定</button>
           </div>
@@ -2399,7 +2399,7 @@ export default function App() {
               <Waves size={17} /> 潮流を現在地と共有
             </button>
             <label className="switch-row"><span><strong>風下／内側ゲート</strong><small>{courseTemplate === 'I2' ? '4S / 4Pを使用' : courseTemplate === 'L2' || courseTemplate === 'L3' ? '2S / 2Pを使用' : '3S / 3Pを使用'}</small></span><input type="checkbox" checked={lowerGate} disabled={!canChangeCourse} onChange={(event) => setLowerGate(event.target.checked)} /></label>
-            <label><span>フィニッシュライン</span><select value={finishLineMode} disabled={!canChangeCourse} onChange={(event) => setFinishLineMode(event.target.value as 'separate' | 'shared-rc')}><option value="separate">別に設置（FIN艇＋Fマーク）</option><option value="shared-rc">本船兼用（RC＋Fマーク・FIN艇不要）</option></select><small>{finishLineMode === 'separate' ? finishDistanceSupported ? `3マークから約${Math.round(configuredFinishDistanceMetres!)} m（${metresToNauticalMiles(configuredFinishDistanceMetres!).toFixed(2)} NM）先に、最終レグと直角の緑ラインを作ります。` : '最終マークの先に、最終レグと直角の緑ラインを作ります。' : 'RCから風下方向へ50 mの緑ラインを作ります。練習やワンオペ向けです。'}</small></label>
+            <label><span>フィニッシュライン</span><select value={finishLineMode} disabled={!canChangeCourse} onChange={(event) => setFinishLineMode(event.target.value as 'separate' | 'shared-rc')}><option value="separate">別に設置（FIN艇＋Fマーク）</option><option value="shared-rc">本船兼用（RC＋Fマーク・FIN艇不要）</option></select><small>{finishLineMode === 'separate' ? finishDistanceSupported ? `3マークから約${Math.round(configuredFinishDistanceMetres!)} m先に、最終レグと直角の緑ラインを作ります。` : '最終マークの先に、最終レグと直角の緑ラインを作ります。' : 'RCから風下方向へ50 mの緑ラインを作ります。練習やワンオペ向けです。'}</small></label>
             {finishDistanceSupported && (
               <FinishDistanceControl
                 mode={finishDistanceSelection}
@@ -2441,7 +2441,7 @@ export default function App() {
                       <small>参加 {revision.gateConfig.participantCount}艇</small>
                     )}
                     {revision.gateConfig.finishDistanceMetres !== undefined && (
-                      <small>3マーク→FIN: 約{Math.round(revision.gateConfig.finishDistanceMetres)} m（{metresToNauticalMiles(revision.gateConfig.finishDistanceMetres).toFixed(2)} NM）</small>
+                      <small>3マーク→FIN: 約{Math.round(revision.gateConfig.finishDistanceMetres)} m</small>
                     )}
                     {revision.gateConfig.gates?.map((gate) => <small className="course-history-gate" key={gate.key}>
                       {gate.label}: {Math.round(gate.widthMetres)}m / {formatTrueBearing(gate.bearingDegreesTrue, { padInteger: 3 })}（S→P）・中央 {gate.center[1].toFixed(5)}, {gate.center[0].toFixed(5)}

@@ -56,6 +56,8 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     expect(screen.getByLabelText('現在の設定概要')).toHaveTextContent('1マーク距離')
 
     const issueButton = screen.getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
+    expect(issueButton).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'この設定を全マークに反映' }))
     await waitFor(() => expect(issueButton).toBeEnabled())
     fireEvent.click(issueButton)
     expect(onIssueEvent).toHaveBeenCalledWith(expect.objectContaining({
@@ -93,6 +95,7 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     fireEvent.click(within(container).getByRole('radio', { name: '本船兼用（RC＋F）' }))
     expect(within(container).getByText('練習向け・FIN艇不要')).toBeInTheDocument()
     expect(within(container).getByText('RCから風下へFマークを置き、緑のフィニッシュラインを作ります。')).toBeInTheDocument()
+    fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
 
     const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
     await waitFor(() => expect(issueButton).toBeEnabled())
@@ -108,10 +111,11 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     fireEvent.change(within(container).getByRole('spinbutton', { name: '3マークからフィニッシュまでの距離' }), {
       target: { value: '463' },
     })
-    expect(within(container).getByText(/約463 m（0\.25 NM）先/u)).toBeInTheDocument()
+    expect(within(container).getByText(/約463 m先/u)).toBeInTheDocument()
     fireEvent.click(within(container).getByRole('radio', { name: '本船兼用（RC＋F）' }))
     fireEvent.click(within(container).getByRole('radio', { name: '別に設置（FIN艇＋F）' }))
     expect(within(container).getByRole('spinbutton', { name: '3マークからフィニッシュまでの距離' })).toHaveValue(463)
+    fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
 
     const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
     await waitFor(() => expect(issueButton).toBeEnabled())
@@ -129,11 +133,15 @@ describe('PreEventCoursePlanner mobile navigation', () => {
 
     fireEvent.change(targetMinutes, { target: { value: '65' } })
     expect(targetMinutes).toHaveValue(65)
-    expect(within(container).getByText(/目標 65分/u)).toBeInTheDocument()
+    expect(within(container).getByText('目標時間に合わせる')).toBeInTheDocument()
+    expect(within(container).getByText('未反映です。上の反映ボタンを押すと地図と全マークが更新されます。')).toBeInTheDocument()
+    fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
 
     fireEvent.click(within(container).getByRole('radio', { name: '風速の標準' }))
-    expect(targetMinutes).toBeDisabled()
-    expect(targetMinutes).toHaveValue(50)
+    expect(within(container).queryByRole('spinbutton', { name: '目標レース時間（分）' })).not.toBeInTheDocument()
+    expect(within(container).getByText('艇種・風速の標準値を使う')).toBeInTheDocument()
+    expect(within(container).getByText('50分')).toBeInTheDocument()
+    fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
 
     const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
     await waitFor(() => expect(issueButton).toBeEnabled())
@@ -144,15 +152,18 @@ describe('PreEventCoursePlanner mobile navigation', () => {
   it('keeps an edited first-leg length pending until apply and can restore the default', async () => {
     const onIssueEvent = vi.fn()
     const { container } = render(<PreEventCoursePlanner onIssueEvent={onIssueEvent} onOpenEvents={vi.fn()} />)
+    fireEvent.click(within(container).getByRole('radio', { name: '1マーク距離を入力' }))
     const firstLegInput = within(container).getByRole('spinbutton', { name: '1マークまでの距離（m）' })
     const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
+    expect(within(container).getByRole('button', { name: '変更を全マークに反映' })).toBeInTheDocument()
 
     fireEvent.change(firstLegInput, { target: { value: '1500' } })
-    expect(within(container).getByText('まだ地図へ反映していません。反映ボタンを押してください。')).toBeInTheDocument()
+    expect(within(container).getByText('未反映です。上の反映ボタンを押すと地図と全マークが更新されます。')).toBeInTheDocument()
     expect(within(container).getByLabelText('現在の設定概要')).not.toHaveTextContent('1マーク距離1,500m')
     expect(issueButton).toBeDisabled()
 
-    fireEvent.click(within(container).getByRole('button', { name: 'この距離を全マークに反映' }))
+    fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
+    expect(within(container).queryByRole('button', { name: '変更を全マークに反映' })).not.toBeInTheDocument()
     expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent('1マーク距離1,500m')
     expect(within(container).getByRole('region', { name: 'トラペゾイドの設標寸法' })).toHaveTextContent('1–41,500m')
     expect(within(container).getByRole('region', { name: 'トラペゾイドの設標寸法' })).toHaveTextContent('Start–493m')
@@ -167,17 +178,19 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     fireEvent.change(firstLegInput, { target: { value: '1200' } })
     fireEvent.click(within(container).getByRole('button', { name: 'デフォルトに戻す' }))
     const recommendation = recommendedCourseLength('470', 8, 50, 'O2')
-    expect(firstLegInput).toHaveValue(Math.round(recommendation.firstLegKilometres * 1_000))
+    expect(within(container).getByRole('radio', { name: '目標時間から' })).toBeChecked()
+    expect(within(container).queryByRole('spinbutton', { name: '1マークまでの距離（m）' })).not.toBeInTheDocument()
     expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent(`1マーク距離${Math.round(recommendation.firstLegKilometres * 1_000).toLocaleString('ja-JP')}m`)
   })
 
   it('shows total distance and expected race time before applying a 1-mark distance', () => {
     const { container } = render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+    fireEvent.click(within(container).getByRole('radio', { name: '1マーク距離を入力' }))
     const firstLegInput = within(container).getByRole('spinbutton', { name: '1マークまでの距離（m）' })
 
     fireEvent.change(firstLegInput, { target: { value: '900' } })
 
     expect(within(container).getByRole('radio', { name: '1マーク距離を入力' })).toBeChecked()
-    expect(within(container).getByText(/反映後：総航程 約4,238m・見込み 約/u)).toBeInTheDocument()
+    expect(within(container).getByText(/総航程 約4,238m・見込み 約/u)).toBeInTheDocument()
   })
 })

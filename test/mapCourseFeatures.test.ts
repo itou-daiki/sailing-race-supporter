@@ -80,8 +80,8 @@ describe('course map geometry', () => {
       [131.524, 33.2775],
     ])
     expect(features.legLabels.features.length).toBeGreaterThan(0)
-    expect(features.legLabels.features.every((feature) => String(feature.properties?.label).includes('NM'))).toBe(true)
-    expect(features.legLabels.features.every((feature) => !String(feature.properties?.compactLabel).includes('NM'))).toBe(true)
+    expect(features.legLabels.features.every((feature) => /^\d[\d,]* m$/u.test(String(feature.properties?.label)))).toBe(true)
+    expect(features.legLabels.features.every((feature) => !String(feature.properties?.label).includes('NM'))).toBe(true)
     expect(features.turnLabels.features.some((feature) => String(feature.properties?.label).startsWith('∠'))).toBe(true)
   })
 

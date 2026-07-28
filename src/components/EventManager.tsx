@@ -1174,7 +1174,7 @@ export function EventManager({
                     <div><dt>運営体制</dt><dd>{operationModeOption(operationMode).label}</dd></div>
                     <div><dt>初期コース</dt><dd>{selectedCoursePreset.optionLabel}</dd></div>
                     <div><dt>ゲート</dt><dd>{lowerGate ? 'あり（S・P）' : 'なし（単一マーク）'}</dd></div>
-                    <div><dt>フィニッシュ</dt><dd>{finishLineMode === 'separate' ? finishDistanceSupported ? `別設置・3マークから約${Math.round(finishDistanceMetres!)} m（${metresToNauticalMiles(finishDistanceMetres!).toFixed(2)} NM）` : '別に設置（FIN艇＋F）' : '本船兼用（RC＋F・風下方向）'}</dd></div>
+                    <div><dt>フィニッシュ</dt><dd>{finishLineMode === 'separate' ? finishDistanceSupported ? `別設置・3マークから約${Math.round(finishDistanceMetres!)} m` : '別に設置（FIN艇＋F）' : '本船兼用（RC＋F・風下方向）'}</dd></div>
                     <div><dt>初期風</dt><dd>{windDirection}°T・{windSpeed.toFixed(1)} kt</dd></div>
                     <div><dt>目標時間</dt><dd>{targetMinutes}分</dd></div>
                     <div><dt>1マーク距離</dt><dd>{Math.round(firstLegLengthMetresFromTotal(Number(targetLengthKm) * 1_000, selectedCoursePreset.code as CourseTemplate, className, windSpeed, finishLineMode, finishDistanceMetres)).toLocaleString('ja-JP')} m</dd></div>

@@ -64,7 +64,7 @@ describe('pre-event course plan', () => {
     expect(lineLength(longCourse)).toBeCloseTo(lineLength(smallFleet), 3)
   })
 
-  it('shows the O2 final leg as 0.15 NM from 3P to the finish-line midpoint', () => {
+  it('shows the O2 final leg in metres from 3P to the finish-line midpoint', () => {
     const marks = buildPreEventCourseMarks(plan())
     const mark3p = marks.find((mark) => mark.shortLabel === '3P')!
     const finishMark = marks.find((mark) => mark.shortLabel === 'F')!
@@ -73,7 +73,7 @@ describe('pre-event course plan', () => {
     const features = buildCourseFeatures(marks, ['Start', '1', '2', '3S/3P', '2', '3P', 'Finish'])
 
     expect(distanceMetres(mark3p.target, finishCenter)).toBeCloseTo(0.15 * 1_852, 0)
-    expect(features.legLabels.features.map((feature) => feature.properties?.label)).toContain('278 m · 0.15 NM')
+    expect(features.legLabels.features.map((feature) => feature.properties?.label)).toContain('278 m')
   })
 
   it('shows a custom O2 final leg from 3P on the map', () => {
@@ -86,7 +86,7 @@ describe('pre-event course plan', () => {
     const features = buildCourseFeatures(marks, ['Start', '1', '2', '3S/3P', '2', '3P', 'Finish'])
 
     expect(distanceMetres(mark3p.target, finishCenter)).toBeCloseTo(0.25 * 1_852, 0)
-    expect(features.legLabels.features.map((feature) => feature.properties?.label)).toContain('463 m · 0.25 NM')
+    expect(features.legLabels.features.map((feature) => feature.properties?.label)).toContain('463 m')
   })
 
   it('uses RC and one F mark without a separate finish boat in shared practice mode', () => {
