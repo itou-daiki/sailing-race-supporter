@@ -1,9 +1,11 @@
 import type {
+  CommitteeBoat,
   CourseMark,
   FinishRecord,
   OperationalMessage,
   OperationalTask,
   RaceDefinition,
+  WindObservation,
 } from './domain'
 import type { OperationMode } from '../shared/operationModes'
 import type { LatestPassageSummary } from './passages'
@@ -16,6 +18,7 @@ export type OperationalGuidanceIntent =
   | { kind: 'mark'; markId: string }
   | { kind: 'task'; taskId: string }
   | { kind: 'task-message'; taskId: string }
+  | { kind: 'wind' }
   | { kind: 'none' }
 
 export interface OperationalGuidance {
@@ -36,6 +39,9 @@ interface OperationalGuidanceInput {
   operationMode: OperationMode
   latestPassage?: LatestPassageSummary
   firstFinish?: FinishRecord
+  boats?: readonly CommitteeBoat[]
+  wind?: WindObservation
+  now?: number
 }
 
 const taskStatusLabel: Record<OperationalTask['status'], string> = {
@@ -64,6 +70,9 @@ export function deriveOperationalGuidance({
   operationMode,
   latestPassage,
   firstFinish,
+  boats = [],
+  wind,
+  now = Date.now(),
 }: OperationalGuidanceInput): OperationalGuidance {
   const unresolvedUrgent = messages.filter((message) => (
     (!message.raceId || message.raceId === race.id)
@@ -107,6 +116,37 @@ export function deriveOperationalGuidance({
       actionLabel: 'コース設定へ',
       intent: { kind: 'course' },
       tone: 'normal',
+    }
+  }
+
+  const needsLiveObservations = race.status === 'start-sequence' || race.status === 'racing'
+  if (needsLiveObservations && operationMode === 'team') {
+    const staleBoats = boats.filter((boat) => (
+      !boat.isSelf && (boat.status === 'offline' || boat.freshnessSeconds > 120)
+    ))
+    if (staleBoats.length > 0) {
+      const assignments = staleBoats.slice(0, 2).map((boat) => boat.assignment).join('、')
+      return {
+        title: `運営艇 ${staleBoats.length}艇の位置更新を確認`,
+        reason: `${assignments}${staleBoats.length > 2 ? 'ほか' : ''}がオフライン、または位置を2分以上更新していません。無線またはメッセージで安全を確認してください。`,
+        actionLabel: '確認連絡を送る',
+        intent: { kind: 'messages' },
+        tone: 'warning',
+      }
+    }
+  }
+
+  const windObservedAt = wind ? Date.parse(wind.observedAt) : Number.NaN
+  if (needsLiveObservations && wind && (!Number.isFinite(windObservedAt) || now - windObservedAt > 5 * 60_000)) {
+    const ageMinutes = Number.isFinite(windObservedAt) ? Math.max(5, Math.floor((now - windObservedAt) / 60_000)) : undefined
+    return {
+      title: '風向・風速を再測定',
+      reason: ageMinutes
+        ? `全体風が${ageMinutes}分更新されていません。各マーク艇の観測と照合してから判断してください。`
+        : '全体風の観測時刻を確認できません。各マーク艇の観測と照合してから判断してください。',
+      actionLabel: '風を入力',
+      intent: { kind: 'wind' },
+      tone: 'warning',
     }
   }
 

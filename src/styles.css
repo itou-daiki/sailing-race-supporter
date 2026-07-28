@@ -4613,6 +4613,7 @@ select:focus-visible {
 .auth-panel,
 .event-manager {
   width: min(410px, 100%);
+  min-width: 0;
   height: 100%;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -4992,17 +4993,96 @@ select:focus-visible {
 }
 
 .message-composer {
-  min-height: 66px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  display: block;
+  overflow: hidden;
   padding: 9px 12px calc(9px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
   background: #fff;
   border-top: 1px solid var(--line);
 }
 
-.message-composer input {
+.field-report-composer {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.field-report-composer > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.field-report-composer > header strong {
+  color: var(--navy);
+  font-size: 10px;
+}
+
+.field-report-composer > header small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-report-list {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 1px 1px 4px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+
+.field-report-list button {
+  min-width: max-content;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  color: #286783;
+  background: #eef8fc;
+  border: 1px solid #c9e1ec;
+  border-radius: 9px;
+  font-size: 9px;
+  font-weight: 850;
+  scroll-snap-align: start;
+}
+
+.field-report-list button.priority-confirm {
+  color: #8a5b08;
+  background: #fff8e7;
+  border-color: #ead49a;
+}
+
+.field-report-list button.priority-urgent {
+  color: #a53129;
+  background: #fff0ee;
+  border-color: #e7aaa4;
+}
+
+.message-composer__entry {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.message-composer__entry input {
+  width: 100%;
+  min-width: 0;
   height: 40px;
   padding: 0 11px;
   background: #f3f8fb;
@@ -5011,7 +5091,7 @@ select:focus-visible {
   font-size: 11px;
 }
 
-.message-composer button {
+.message-composer__entry button {
   height: 38px;
   padding: 0 11px;
   color: var(--dodger-strong);
@@ -5022,17 +5102,17 @@ select:focus-visible {
   font-weight: 800;
 }
 
-.message-composer.priority-confirm > button:first-child {
+.message-composer.priority-confirm .message-composer__entry > button:first-child {
   color: #a36508;
   background: #fff2cd;
 }
 
-.message-composer.priority-urgent > button:first-child {
+.message-composer.priority-urgent .message-composer__entry > button:first-child {
   color: #fff;
   background: #c43e32;
 }
 
-.message-composer button:disabled {
+.message-composer__entry button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

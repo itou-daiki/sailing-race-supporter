@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEMO_RACES, type OperationalMessage, type OperationalTask } from '../src/domain'
+import { DEMO_BOATS, DEMO_RACES, INITIAL_WIND, type OperationalMessage, type OperationalTask } from '../src/domain'
 import { deriveOperationalGuidance } from '../src/operationalGuidance'
 
 const race = { ...DEMO_RACES[0], status: 'setup' as const }
@@ -21,6 +21,9 @@ const base = {
   postponed: false,
   locked: false,
   operationMode: 'team' as const,
+  boats: DEMO_BOATS,
+  wind: INITIAL_WIND,
+  now: Date.parse(INITIAL_WIND.observedAt),
 }
 
 describe('deriveOperationalGuidance', () => {
@@ -70,5 +73,33 @@ describe('deriveOperationalGuidance', () => {
     })
     expect(guidance.intent).toEqual({ kind: 'none' })
     expect(guidance.tone).toBe('locked')
+  })
+
+  it('asks the team to check an operations boat whose position stopped updating', () => {
+    const guidance = deriveOperationalGuidance({
+      ...base,
+      race: { ...race, status: 'racing' },
+      boats: [
+        { ...DEMO_BOATS[0], isSelf: true, freshnessSeconds: 3 },
+        { ...DEMO_BOATS[1], isSelf: false, freshnessSeconds: 180, assignment: '2マーク' },
+      ],
+    })
+    expect(guidance.title).toBe('運営艇 1艇の位置更新を確認')
+    expect(guidance.reason).toContain('2マーク')
+    expect(guidance.intent).toEqual({ kind: 'messages' })
+  })
+
+  it('asks for a new wind observation after five minutes during the start sequence', () => {
+    const observedAt = '2026-07-18T00:00:00.000Z'
+    const guidance = deriveOperationalGuidance({
+      ...base,
+      race: { ...race, status: 'start-sequence' },
+      boats: [],
+      wind: { ...INITIAL_WIND, observedAt },
+      now: Date.parse(observedAt) + 6 * 60_000,
+    })
+    expect(guidance.title).toBe('風向・風速を再測定')
+    expect(guidance.intent).toEqual({ kind: 'wind' })
+    expect(guidance.tone).toBe('warning')
   })
 })

@@ -51,6 +51,7 @@ import { WindEntrySheet, type MarkWindInput, type MarkWindSaveResult } from './c
 import { StartSequence } from './components/StartSequence'
 import { RaceTabs } from './components/RaceTabs'
 import { OperationalCommandBar } from './components/OperationalCommandBar'
+import { FieldReportComposer } from './components/FieldReportComposer'
 import { MobileCommandDock } from './components/MobileCommandDock'
 import { PreEventCoursePlanner } from './components/PreEventCoursePlanner'
 import {
@@ -98,6 +99,7 @@ import {
   type FinishDistanceMode,
 } from '../shared/finishDistance'
 import { FinishDistanceControl } from './components/FinishDistanceControl'
+import type { FieldReportPreset } from './fieldReports'
 
 const DETAIL_KEY = 'srs-board-detail-v2'
 const SCALE_KEY = 'srs-board-scale'
@@ -328,6 +330,7 @@ export default function App() {
   const [preparatoryFlag, setPreparatoryFlag] = useState('P旗')
   const [messageDraft, setMessageDraft] = useState('')
   const [messagePriority, setMessagePriority] = useState<OperationalMessage['priority']>('normal')
+  const [guidanceNow, setGuidanceNow] = useState(() => Date.now())
   const [messageTarget, setMessageTarget] = useState('race')
   const [leadingPassages, setLeadingPassages] = useState<Record<string, LeadingPassageVisit>>({})
   const [finishes, setFinishes] = useState<Record<string, FinishRecord>>({})
@@ -888,7 +891,10 @@ export default function App() {
     operationMode,
     latestPassage,
     firstFinish,
-  }), [activeRace, activeTasks, firstFinish, latestPassage, locked, marks, messages, operationMode, postponed])
+    boats,
+    wind: windDetails,
+    now: guidanceNow,
+  }), [activeRace, activeTasks, boats, firstFinish, guidanceNow, latestPassage, locked, marks, messages, operationMode, postponed, windDetails])
   const messageAttentionCount = messages.filter((message) => (
     (!message.raceId || message.raceId === activeRace.id)
     && (message.ownReceipt === 'unread' || message.acknowledgement === 'pending')
@@ -918,6 +924,10 @@ export default function App() {
   useEffect(() => window.localStorage.setItem(SCALE_KEY, String(boardScale)), [boardScale])
   useEffect(() => window.localStorage.setItem(DETAIL_KEY, boardDetail), [boardDetail])
   useEffect(() => window.localStorage.setItem(SPLIT_KEY, String(mapSplit)), [mapSplit])
+  useEffect(() => {
+    const interval = window.setInterval(() => setGuidanceNow(Date.now()), 15_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -1123,6 +1133,10 @@ export default function App() {
     if (intent.kind === 'task-message') {
       const task = activeTasks.find((candidate) => candidate.id === intent.taskId)
       if (task) openTaskMessage(task)
+      return
+    }
+    if (intent.kind === 'wind') {
+      openWindEntry()
     }
   }
 
@@ -1546,6 +1560,11 @@ export default function App() {
     }])
     setMessageDraft('')
     setMessagePriority('normal')
+  }
+
+  const selectFieldReport = (report: FieldReportPreset) => {
+    setMessageDraft(report.body)
+    setMessagePriority(report.priority)
   }
 
   const openCourseSettings = () => {
@@ -2237,14 +2256,20 @@ export default function App() {
               ))}
             </div>
             <form className={`message-composer priority-${messagePriority}`} onSubmit={(event) => void sendMessage(event)}>
-              <button
-                type="button"
-                aria-label={`優先度: ${messagePriority}`}
-                title="通常 → 要確認 → 緊急"
-                onClick={() => setMessagePriority((current) => current === 'normal' ? 'confirm' : current === 'confirm' ? 'urgent' : 'normal')}
-              ><BellRing size={18} /></button>
-              <input aria-label="メッセージ" placeholder="運営連絡を入力…" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={1_000} />
-              <button type="submit" disabled={!messageDraft.trim()}>送信</button>
+              <FieldReportComposer
+                assignment={eventAccess?.assignment ?? boats.find((boat) => boat.isSelf)?.assignment}
+                onSelect={selectFieldReport}
+              />
+              <div className="message-composer__entry">
+                <button
+                  type="button"
+                  aria-label={`優先度: ${messagePriority}`}
+                  title="通常 → 要確認 → 緊急"
+                  onClick={() => setMessagePriority((current) => current === 'normal' ? 'confirm' : current === 'confirm' ? 'urgent' : 'normal')}
+                ><BellRing size={18} /></button>
+                <input aria-label="メッセージ" placeholder="内容を確認して送信…" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={1_000} />
+                <button type="submit" disabled={!messageDraft.trim()}>送信</button>
+              </div>
             </form>
           </aside>
         </div>
