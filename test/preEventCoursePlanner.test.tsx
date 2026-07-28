@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PreEventCoursePlanner } from '../src/components/PreEventCoursePlanner'
-import { recommendedCourseLength } from '../src/course'
+import { recommendedCourseLength, totalLengthMetresFromFirstLeg } from '../src/course'
 
 vi.mock('../src/coastClearance', () => ({
   assessCoastClearance: vi.fn().mockResolvedValue({ status: 'safe', minimumMetres: 300 }),
@@ -99,5 +99,33 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     await waitFor(() => expect(issueButton).toBeEnabled())
     fireEvent.click(issueButton)
     expect(onIssueEvent).toHaveBeenCalledWith(expect.objectContaining({ targetMinutes: 50 }))
+  })
+
+  it('keeps an edited first-leg length pending until apply and can restore the default', async () => {
+    const onIssueEvent = vi.fn()
+    const { container } = render(<PreEventCoursePlanner onIssueEvent={onIssueEvent} onOpenEvents={vi.fn()} />)
+    const firstLegInput = within(container).getByRole('spinbutton', { name: '第1レグの長さ（km）' })
+    const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
+
+    fireEvent.change(firstLegInput, { target: { value: '1.50' } })
+    expect(within(container).getByText('まだ地図へ反映していません。反映ボタンを押してください。')).toBeInTheDocument()
+    expect(within(container).getByLabelText('現在の設定概要')).not.toHaveTextContent('第1レグ1.50km')
+    expect(issueButton).toBeDisabled()
+
+    fireEvent.click(within(container).getByRole('button', { name: 'この長さを地図に反映' }))
+    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent('第1レグ1.50km')
+    await waitFor(() => expect(issueButton).toBeEnabled())
+    fireEvent.click(issueButton)
+    expect(onIssueEvent).toHaveBeenCalledOnce()
+    expect(onIssueEvent.mock.calls[0][0].targetLengthMetres).toBeCloseTo(
+      totalLengthMetresFromFirstLeg(1_500, 'O2', '470', 8, 'separate', 0.15 * 1_852),
+      6,
+    )
+
+    fireEvent.change(firstLegInput, { target: { value: '1.20' } })
+    fireEvent.click(within(container).getByRole('button', { name: 'デフォルトに戻す' }))
+    const recommendation = recommendedCourseLength('470', 8, 50, 'O2')
+    expect(firstLegInput).toHaveValue(Number(recommendation.firstLegKilometres.toFixed(2)))
+    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent(`第1レグ${recommendation.firstLegKilometres.toFixed(2)}km`)
   })
 })

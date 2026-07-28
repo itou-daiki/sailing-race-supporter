@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bearingDegrees, distanceMetres, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength } from '../src/course'
+import { bearingDegrees, distanceMetres, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength, totalLengthMetresFromFirstLeg } from '../src/course'
 import { DEMO_RACES } from '../src/domain'
 
 describe('course calculations', () => {
@@ -71,6 +71,19 @@ describe('course calculations', () => {
       firstLegLengthMetresFromTotal(5_400, 'O2', '470'),
       -1,
     )
+  })
+
+  it('converts an entered first-leg length back to the matching total course distance', () => {
+    const totalLengthMetres = totalLengthMetresFromFirstLeg(1_420, 'O2', '470', 8, 'separate', 0.15 * 1_852)
+
+    expect(firstLegLengthMetresFromTotal(
+      totalLengthMetres,
+      'O2',
+      '470',
+      8,
+      'separate',
+      0.15 * 1_852,
+    )).toBeCloseTo(1_420, 6)
   })
 
   it('creates a separate O2 finish line square to the final reach', () => {

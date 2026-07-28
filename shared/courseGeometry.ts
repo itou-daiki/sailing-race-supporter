@@ -111,6 +111,19 @@ export function firstLegLengthMetresFromTotal(
   return Math.max(250, (totalLengthMetres - model.fixedFinishDistanceMetres) / scaledLegs)
 }
 
+export function totalLengthMetresFromFirstLeg(
+  firstLegLengthMetres: number,
+  courseCode: CourseTemplate,
+  className?: string,
+  windSpeed = 8,
+  finishLineMode: FinishLineMode = 'separate',
+  finishDistanceMetres?: number,
+): number {
+  const model = courseSailingDistanceModel(courseCode, className, windSpeed, finishLineMode, finishDistanceMetres)
+  const scaledLegs = model.closeHauledLegs + model.reachLegs + model.downwindLegs
+  return firstLegLengthMetres * scaledLegs + model.fixedFinishDistanceMetres
+}
+
 export function recommendedStartLineLength(
   totalLengthMetres: number,
   courseCode: CourseTemplate,

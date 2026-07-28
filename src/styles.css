@@ -711,8 +711,7 @@ select:focus-visible {
 }
 
 .pre-event-result .pre-event-length {
-  grid-column: 1 / -1;
-  margin-top: 7px;
+  margin: 0;
 }
 
 .pre-event-total-distance {
@@ -735,6 +734,85 @@ select:focus-visible {
   font-size: 7px;
 }
 
+.pre-event-leg-length-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 9px;
+  background: #f8fcff;
+  border: 1px solid #bad8ea;
+  border-radius: 10px;
+}
+
+.pre-event-leg-length-editor.has-pending {
+  background: #fffaf0;
+  border-color: #ebc979;
+}
+
+.pre-event-length small {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.pre-event-leg-length-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 7px;
+}
+
+.pre-event-leg-length-actions button {
+  min-width: 0;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 9px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.pre-event-leg-length-actions .is-apply {
+  color: #fff;
+  background: var(--dodger-strong);
+  border: 1px solid var(--dodger-strong);
+}
+
+.pre-event-leg-length-actions .is-reset {
+  color: #315f78;
+  background: #fff;
+  border: 1px solid #b8d0df;
+}
+
+.pre-event-leg-length-actions button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pre-event-leg-length-editor > p {
+  margin: 0;
+  padding: 6px 8px;
+  color: #496b80;
+  background: #edf6fb;
+  border-radius: 7px;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.pre-event-leg-length-editor > p.is-pending {
+  color: #7b570c;
+  background: #fff0c7;
+}
+
+.pre-event-leg-length-editor > p.is-error {
+  color: #a13f2e;
+  background: #ffebe7;
+}
+
 .pre-event-result > button {
   grid-column: 1 / -1;
   min-height: 44px;
@@ -750,14 +828,6 @@ select:focus-visible {
   font-size: 10px;
   font-weight: 900;
   cursor: pointer;
-}
-
-.pre-event-result > button.pre-event-use-recommendation {
-  min-height: 34px;
-  margin-top: 2px;
-  color: var(--dodger-strong);
-  background: #e7f5ff;
-  border: 1px solid #b2daf3;
 }
 
 .pre-event-result > button.pre-event-share-course {
@@ -10764,6 +10834,10 @@ select:focus-visible {
   .pre-event-length input {
     min-height: 44px;
     font-size: 12px;
+  }
+
+  .pre-event-leg-length-actions button {
+    min-height: 44px;
   }
 
   .pre-event-coast-safety {

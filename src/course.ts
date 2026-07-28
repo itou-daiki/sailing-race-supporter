@@ -7,6 +7,7 @@ export {
   firstLegLengthMetresFromTotal,
   generateCoursePlan,
   recommendedStartLineLength,
+  totalLengthMetresFromFirstLeg,
 } from '../shared/courseGeometry.js'
 export type {
   CoursePlanInput,
