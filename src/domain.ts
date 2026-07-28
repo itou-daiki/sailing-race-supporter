@@ -74,6 +74,7 @@ export interface RaceDefinition {
   status: 'planning' | 'setup' | 'start-sequence' | 'racing' | 'provisional' | 'finalized'
   warningAt: string
   targetMinutes: number
+  participantCount?: number
   finalizedRevision?: number
   finalizedAt?: string
   marks: CourseMark[]
@@ -232,6 +233,7 @@ export const DEMO_RACES: readonly RaceDefinition[] = [
     status: 'setup',
     warningAt,
     targetMinutes: 50,
+    participantCount: 30,
     marks: [
       {
         id: 'mark-1',
@@ -300,6 +302,7 @@ export const DEMO_RACES: readonly RaceDefinition[] = [
     status: 'planning',
     warningAt: new Date(Date.now() + 68 * 60_000).toISOString(),
     targetMinutes: 50,
+    participantCount: 40,
     marks: [],
   },
   {
@@ -310,6 +313,7 @@ export const DEMO_RACES: readonly RaceDefinition[] = [
     status: 'planning',
     warningAt: new Date(Date.now() + 140 * 60_000).toISOString(),
     targetMinutes: 60,
+    participantCount: 24,
     marks: [],
   },
 ] as const

@@ -12,11 +12,11 @@ import { normalizeOperationMode, type OperationMode } from '../shared/operationM
 import {
   destinationPoint,
   generateCoursePlan,
-  recommendedStartLineLength,
   type CourseTemplate,
   type FinishLineMode,
 } from '../shared/courseGeometry.js'
 import { recommendedCourseLength, type SupportedSailingClass } from '../shared/classPerformance.js'
+import { normalizeParticipantCount, recommendedStartLineLength } from '../shared/startLine.js'
 import {
   isValidCustomFinishDistanceMetres,
   resolveFinishDistanceMetres,
@@ -41,6 +41,7 @@ interface CreateEventInput {
   startsOn?: string
   endsOn?: string
   raceCount?: number
+  participantCount?: number
   className?: string
   courseCode?: string
   firstWarningAt?: string
@@ -139,6 +140,13 @@ async function createEvent(request: Request, env: AppEnv): Promise<Response> {
   if (endsOn < startsOn) return json({ error: '終了日は開始日以降にしてください' }, { status: 400 })
   const raceCount = Math.trunc(body.raceCount ?? 3)
   if (raceCount < 1 || raceCount > 20) return json({ error: 'レース数は1〜20で指定してください' }, { status: 400 })
+  if (body.participantCount !== undefined && (
+    !Number.isFinite(body.participantCount)
+    || !Number.isInteger(body.participantCount)
+    || body.participantCount < 1
+    || body.participantCount > 300
+  )) return json({ error: '参加艇数は1〜300艇で指定してください' }, { status: 400 })
+  const participantCount = normalizeParticipantCount(body.participantCount)
   const className = body.className ?? '470'
   if (!CLASSES.has(className)) return json({ error: '未対応の競技ヨットクラスです' }, { status: 400 })
   const courseCode = body.courseCode ?? (className === 'スナイプ' ? 'W2' : 'O2')
@@ -196,12 +204,9 @@ async function createEvent(request: Request, env: AppEnv): Promise<Response> {
     : recommendedLengthMetres
   const courseTemplate = courseCode as CourseTemplate
   const startLineLength = recommendedStartLineLength(
-    targetLengthMetres,
-    courseTemplate,
     className,
+    participantCount,
     windSpeed,
-    finishLineMode,
-    finishDistanceMetres,
   )
   const startPin = destinationPoint(signalBoatPosition, startLineLength, windDirection - 90)
   const initialCoursePlan = generateCoursePlan({
@@ -212,6 +217,7 @@ async function createEvent(request: Request, env: AppEnv): Promise<Response> {
     totalLengthMetres: targetLengthMetres,
     courseCode: courseTemplate,
     className,
+    participantCount,
     lowerGate,
     upperGate: false,
     secondGate: false,
@@ -309,6 +315,7 @@ async function createEvent(request: Request, env: AppEnv): Promise<Response> {
         initialCourseNodes,
       ),
       finishLineMode,
+      participantCount,
       ...(finishDistanceMetres !== undefined ? { finishDistanceMetres } : {}),
     }
     statements.push(env.DB.prepare(
@@ -387,7 +394,7 @@ async function createEvent(request: Request, env: AppEnv): Promise<Response> {
     entityType: 'regatta',
     entityId: eventId,
     after: {
-      name, slug, startsOn, endsOn, raceCount, className, courseCode, operationMode,
+      name, slug, startsOn, endsOn, raceCount, participantCount, className, courseCode, operationMode,
       lowerGate, finishLineMode, finishDistanceMetres, windDirection, windSpeed, targetLengthMetres, signalBoatPosition,
       ownerRecovery: ownerRecoveryId ? 'issued-pending-confirmation' : 'two-or-more-passkeys',
     },

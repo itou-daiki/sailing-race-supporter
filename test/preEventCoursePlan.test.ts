@@ -14,6 +14,7 @@ function plan(overrides: Partial<EventCreationPlan> = {}): EventCreationPlan {
     windDirection: 350,
     windSpeed,
     lowerGate: true,
+    participantCount: 30,
     targetLengthMetres: recommendedCourseLength(className, windSpeed).kilometres * 1_000,
     targetMinutes: 50,
     ...overrides,
@@ -47,6 +48,20 @@ describe('pre-event course plan', () => {
     expect(distanceMetres(longPlan.signalBoatPosition, longMark!.target)).toBeGreaterThan(
       distanceMetres(shortPlan.signalBoatPosition, shortMark!.target) * 1.8,
     )
+  })
+
+  it('uses participant count rather than course length for the start-line length', () => {
+    const smallFleet = buildPreEventCourseMarks(plan({ participantCount: 10, targetLengthMetres: 4_000 }))
+    const largeFleet = buildPreEventCourseMarks(plan({ participantCount: 40, targetLengthMetres: 4_000 }))
+    const longCourse = buildPreEventCourseMarks(plan({ participantCount: 10, targetLengthMetres: 8_000 }))
+    const lineLength = (marks: ReturnType<typeof buildPreEventCourseMarks>) => distanceMetres(
+      marks.find((mark) => mark.shortLabel === 'PIN')!.target,
+      marks.find((mark) => mark.shortLabel === 'RC')!.target,
+    )
+
+    expect(lineLength(smallFleet)).toBeCloseTo(71, 0)
+    expect(lineLength(largeFleet)).toBeCloseTo(282, 0)
+    expect(lineLength(longCourse)).toBeCloseTo(lineLength(smallFleet), 3)
   })
 
   it('shows the O2 final leg as 0.15 NM from 3P to the finish-line midpoint', () => {

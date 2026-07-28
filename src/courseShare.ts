@@ -14,6 +14,7 @@ export interface SharedCoursePayload {
   finishDistanceMetres?: number
   targetLengthMetres: number
   targetMinutes: number
+  participantCount?: number
   distanceBasis: 'target-time' | 'wind-standard'
   marks: Record<string, LngLat>
 }
@@ -64,6 +65,12 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
       || (value.finishDistanceMetres !== undefined && !isValidCustomFinishDistanceMetres(value.finishDistanceMetres))
       || typeof value.targetLengthMetres !== 'number' || value.targetLengthMetres < 500 || value.targetLengthMetres > 100_000
       || typeof value.targetMinutes !== 'number' || value.targetMinutes < 15 || value.targetMinutes > 180
+      || (value.participantCount !== undefined && (
+        typeof value.participantCount !== 'number'
+        || !Number.isInteger(value.participantCount)
+        || value.participantCount < 1
+        || value.participantCount > 300
+      ))
       || (value.distanceBasis !== 'target-time' && value.distanceBasis !== 'wind-standard')
       || !value.marks || typeof value.marks !== 'object'
       || !Object.values(value.marks).every(validPosition)

@@ -5,7 +5,7 @@ import {
   type LngLat,
   type SailingClass,
 } from '../domain'
-import { distanceMetres, firstLegLengthMetresFromTotal, recommendedCourseLength, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
+import { distanceMetres, firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
 import { coursePresetForClass, coursePresetsForClass, normalizeCoursePresetCode, type CoursePresetCode } from '../../shared/coursePresets'
 import { DEFAULT_RACE_AREA_CENTER } from '../../shared/defaultRaceArea'
 import type { EventCreationPlan } from '../eventClient'
@@ -81,6 +81,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const [latitude, setLatitude] = useState(String(importedCourse?.signalBoatPosition[1] ?? DEFAULT_RACE_AREA_CENTER.latitude))
   const [windDirection, setWindDirection] = useState(importedCourse?.windDirection ?? 350)
   const [windSpeed, setWindSpeed] = useState(importedCourse?.windSpeed ?? 8)
+  const [participantCount, setParticipantCount] = useState(importedCourse?.participantCount ?? 30)
   const [distanceBasis, setDistanceBasis] = useState<'target-time' | 'wind-standard'>(importedCourse?.distanceBasis ?? 'target-time')
   const [targetMinutes, setTargetMinutes] = useState(importedCourse?.targetMinutes ?? defaultTargetMinutes(importedCourse?.className ?? '470'))
   const selectedPreset = coursePresetForClass(className, courseCode)
@@ -156,7 +157,12 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     finishDistanceMetres,
     targetLengthMetres: Math.max(500, Number(courseLengthKm) * 1_000 || recommendation.kilometres * 1_000),
     targetMinutes: effectiveTargetMinutes,
-  }), [className, courseLengthKm, effectiveTargetMinutes, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, recommendation.kilometres, selectedPreset.code, windDirection, windSpeed])
+    participantCount,
+  }), [className, courseLengthKm, effectiveTargetMinutes, finishDistanceMetres, finishLineMode, lowerGate, parsedPosition, participantCount, recommendation.kilometres, selectedPreset.code, windDirection, windSpeed])
+  const startLineRecommendation = useMemo(
+    () => recommendedStartLine(className, participantCount, windSpeed),
+    [className, participantCount, windSpeed],
+  )
   const marks = useMemo(() => buildPreEventCourseMarks(plan).map((mark) => {
     const recorded = localMarkPositions[`${selectedPreset.code}:${mark.shortLabel}`]
     return recorded ? { ...mark, actual: recorded } : mark
@@ -448,6 +454,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       finishDistanceMetres,
       targetLengthMetres: plan.targetLengthMetres,
       targetMinutes: effectiveTargetMinutes,
+      participantCount,
       distanceBasis,
       marks: Object.fromEntries(marks.map((mark) => [mark.shortLabel, mark.actual ?? mark.target])),
     }
@@ -534,7 +541,13 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
             <div className="pre-event-field-grid">
               <label><span>競技ヨットクラス</span><select value={className} onChange={(event) => changeClass(event.target.value as SailingClass)}>{CLASS_PROFILES.map((profile) => <option key={profile.className}>{profile.className}</option>)}</select></label>
               <label><span>コース</span><select value={selectedPreset.code} onChange={(event) => changeCourse(event.target.value as CoursePresetCode)}>{coursePresetsForClass(className).map((preset) => <option value={preset.code} key={preset.code}>{preset.optionLabel}{preset.recommended ? '（推奨）' : ''}</option>)}</select></label>
+              <label><span>参加艇数</span><input aria-label="参加艇数" type="number" min="1" max="300" step="1" inputMode="numeric" value={participantCount} onChange={(event) => setParticipantCount(Math.min(300, Math.max(1, Math.round(Number(event.target.value) || 1))))} /><small>スタートする競技ヨットの艇数</small></label>
             </div>
+            <section className="pre-event-start-line-result" aria-label="推奨スタートライン">
+              <span><Anchor size={16} /><strong>推奨スタートライン {startLineRecommendation.metres} m</strong></span>
+              <small>{startLineRecommendation.participantCount}艇 × 艇長 {startLineRecommendation.hullLengthMetres.toFixed(2)}m × 係数 {startLineRecommendation.multiplyingFactor.toFixed(1)}{startLineRecommendation.minimumApplied ? '・少数艇用の運用下限30mを適用' : ''}</small>
+              <em>{startLineRecommendation.windAllowance === 'standard' ? '標準風' : startLineRecommendation.windAllowance === 'strong' ? '強風余裕を追加' : '強風・荒天想定の余裕を追加'}・最終判断は現場の海況と潮流で調整</em>
+            </section>
             <p className="pre-event-course-summary"><strong>{selectedPreset.displayCode}・{selectedPreset.name}</strong><span>{selectedPreset.route.join(' → ')}</span></p>
             <div className="pre-event-gate" role="radiogroup" aria-label="ゲートマークの有無">
               <span>ゲートマーク</span>

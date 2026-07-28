@@ -25,6 +25,7 @@ interface CourseRevisionInput {
   lowerGate?: boolean
   upperGate?: boolean
   secondGate?: boolean
+  participantCount?: number
   finishLineMode?: 'separate' | 'shared-rc'
   finishDistanceMetres?: number
   nodes?: CourseNodeInput[]
@@ -253,6 +254,10 @@ export async function handleCourseRequest(request: Request, env: AppEnv): Promis
   if (!finite(body.windDirection, 0, 360)) return json({ error: '風向は0〜360度で指定してください' }, { status: 400 })
   if (!finite(body.windSpeed, 0, 100)) return json({ error: '風速を確認してください' }, { status: 400 })
   if (!finite(body.targetLengthMetres, 100, 100_000)) return json({ error: 'コース長を確認してください' }, { status: 400 })
+  if (body.participantCount !== undefined && (
+    !Number.isInteger(body.participantCount)
+    || !finite(body.participantCount, 1, 300)
+  )) return json({ error: '参加艇数は1〜300艇で指定してください' }, { status: 400 })
   if (body.finishLineMode !== undefined && body.finishLineMode !== 'separate' && body.finishLineMode !== 'shared-rc') {
     return json({ error: 'フィニッシュライン方式を確認してください' }, { status: 400 })
   }
@@ -287,6 +292,7 @@ export async function handleCourseRequest(request: Request, env: AppEnv): Promis
   let gateConfiguration: ReturnType<typeof buildGateConfiguration> & {
     finishLineMode: 'separate' | 'shared-rc'
     finishDistanceMetres?: number
+    participantCount?: number
   }
   try {
     gateConfiguration = {
@@ -296,6 +302,7 @@ export async function handleCourseRequest(request: Request, env: AppEnv): Promis
         second: body.secondGate === true,
       }, nodes),
       finishLineMode,
+      ...(body.participantCount !== undefined ? { participantCount: body.participantCount } : {}),
       ...(finishDistanceMetres !== undefined ? { finishDistanceMetres } : {}),
     }
   } catch (reason) {

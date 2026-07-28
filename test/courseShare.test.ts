@@ -12,6 +12,7 @@ const payload: SharedCoursePayload = {
   finishLineMode: 'shared-rc',
   targetLengthMetres: 5_400,
   targetMinutes: 50,
+  participantCount: 24,
   distanceBasis: 'target-time',
   marks: {
     RC: [131.5221959, 33.2786648],
@@ -34,6 +35,13 @@ describe('course-only sharing', () => {
     const custom = { ...payload, finishLineMode: 'separate' as const, finishDistanceMetres: 0.25 * 1_852 }
     expect(decodeSharedCourse(encodeSharedCourse(custom))).toEqual(custom)
     expect(decodeSharedCourse(encodeSharedCourse(payload))).toEqual(payload)
+  })
+
+  it('accepts old shared links without participant count and validates a supplied count', () => {
+    const oldPayload: SharedCoursePayload = { ...payload }
+    delete oldPayload.participantCount
+    expect(decodeSharedCourse(encodeSharedCourse(oldPayload))).toEqual(oldPayload)
+    expect(decodeSharedCourse(encodeSharedCourse({ ...payload, participantCount: 0 }))).toBeUndefined()
   })
 
   it('rejects malformed or out-of-range shared data', () => {

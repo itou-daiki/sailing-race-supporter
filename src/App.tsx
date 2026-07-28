@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { bearingDegrees, distanceMetres, generateCoursePlan, midpoint, recommendedCourseLength, type CourseTemplate } from './course'
+import { bearingDegrees, destinationPoint, distanceMetres, generateCoursePlan, midpoint, recommendedCourseLength, recommendedStartLine, type CourseTemplate } from './course'
 import {
   CLASS_PROFILES,
   DEMO_BOATS,
@@ -303,6 +303,7 @@ export default function App() {
   const [mobileMapPriority, setMobileMapPriority] = useState(true)
   const [courseAdvisorExpanded, setCourseAdvisorExpanded] = useState(false)
   const [selectedClassOverrides, setSelectedClassOverrides] = useState<Partial<Record<string, SailingClass>>>({})
+  const [participantCountOverrides, setParticipantCountOverrides] = useState<Partial<Record<string, number>>>({})
   const [courseWindSpeed, setCourseWindSpeed] = useState(INITIAL_WIND.speedKnots)
   const [courseWindDirection, setCourseWindDirection] = useState(INITIAL_WIND.directionDegrees)
   const [windDetails, setWindDetails] = useState<WindObservation>(INITIAL_WIND)
@@ -807,6 +808,8 @@ export default function App() {
     finishLineMode,
     configuredFinishDistanceMetres,
   )
+  const participantCount = participantCountOverrides[activeRace.id] ?? activeRace.participantCount ?? 30
+  const startLineRecommendation = recommendedStartLine(selectedClass, participantCount, courseWindSpeed)
   const startPinMark = marks.find((mark) => mark.label === 'スタート・ピン')
   const startSignalMark = marks.find((mark) => mark.label === 'シグナルボート')
   const recordedStartEndpoints = Number(Boolean(startPinMark?.actual)) + Number(Boolean(startSignalMark?.actual))
@@ -823,6 +826,9 @@ export default function App() {
   const startLineBearing = startPinPosition && startSignalPosition
     ? bearingDegrees(startPinPosition, startSignalPosition)
     : undefined
+  const startLineDifference = startLineLength === undefined
+    ? undefined
+    : Math.round(startLineLength - startLineRecommendation.metres)
   const freeTierBudget = useMemo(() => estimateRegattaFreeTierUsage(STANDARD_REGATTA_LOAD), [])
   const activeTasks = useMemo(
     () => tasks.filter((task) => !task.raceId || task.raceId === activeRace.id),
@@ -1612,9 +1618,16 @@ export default function App() {
       setRaces((current) => current.map((race) => race.id === activeRace.id ? {
         ...race,
         courseCode: restored.courseCode,
+        participantCount: source.gateConfig.participantCount ?? race.participantCount,
         finishLineMode: source.gateConfig.finishLineMode === 'shared-rc' ? 'shared-rc' : 'separate',
         finishDistanceMetres: source.gateConfig.finishDistanceMetres,
       } : race))
+      if (source.gateConfig.participantCount !== undefined) {
+        setParticipantCountOverrides((current) => ({
+          ...current,
+          [activeRace.id]: source.gateConfig.participantCount!,
+        }))
+      }
       void sendRealtimeOperation('course', {
         action: 'refresh',
         revisionId: restored.revisionId,
@@ -1639,9 +1652,18 @@ export default function App() {
     }
     setCourseSaving(true)
     setCourseSaveError(undefined)
-    const startLine = startPinPosition && startSignalPosition
+    const startLine = useRecordedStartLine && startPinPosition && startSignalPosition
       ? { pin: startPinPosition, signal: startSignalPosition }
-      : undefined
+      : startSignalPosition
+        ? {
+            pin: destinationPoint(
+              startSignalPosition,
+              startLineRecommendation.metres,
+              courseWindDirection - 90,
+            ),
+            signal: startSignalPosition,
+          }
+        : undefined
     const center: LngLat = startLine
       ? midpoint(startLine.pin, startLine.signal)
       : marks[0]?.target ?? [131.5221959, 33.2786648]
@@ -1653,6 +1675,7 @@ export default function App() {
       totalLengthMetres: recommendation.kilometres * 1_000,
       courseCode: courseTemplate,
       className: selectedClass,
+      participantCount,
       lowerGate,
       upperGate,
       secondGate,
@@ -1696,6 +1719,7 @@ export default function App() {
           lowerGate,
           upperGate,
           secondGate,
+          participantCount,
           finishLineMode,
           finishDistanceMetres: configuredFinishDistanceMetres,
           nodes: plannedMarks.map((mark) => ({
@@ -1718,6 +1742,7 @@ export default function App() {
       setRaces((current) => current.map((race) => race.id === activeRace.id ? {
         ...race,
         courseCode: courseTemplate,
+        participantCount,
         finishLineMode,
         finishDistanceMetres: configuredFinishDistanceMetres,
         marks: plannedMarks,
@@ -2312,10 +2337,34 @@ export default function App() {
                 <b>{useRecordedStartLine ? '実位置 2/2' : `実位置 ${recordedStartEndpoints}/2`}</b>
               </header>
               <p>地図でPINとRCを選び、「マーク操作」から現在地またはハンディGPSの位置を記録します。</p>
+              <label className="start-line-basis__participants">
+                <span>参加艇数</span>
+                <input
+                  aria-label="参加艇数"
+                  type="number"
+                  min="1"
+                  max="300"
+                  step="1"
+                  inputMode="numeric"
+                  value={participantCount}
+                  disabled={!canChangeCourse}
+                  onChange={(event) => {
+                    const next = Math.min(300, Math.max(1, Math.round(Number(event.target.value) || 1)))
+                    setParticipantCountOverrides((current) => ({ ...current, [activeRace.id]: next }))
+                  }}
+                />
+                <small>スタートする競技ヨットの艇数</small>
+              </label>
+              <div className="start-line-basis__recommendation">
+                <span><small>World Sailing式の推奨</small><strong>{startLineRecommendation.metres} m</strong></span>
+                <p>{participantCount}艇 × 艇長 {startLineRecommendation.hullLengthMetres.toFixed(2)}m × 係数 {startLineRecommendation.multiplyingFactor.toFixed(1)}{startLineRecommendation.minimumApplied ? '・少数艇用の運用下限30m' : ''}</p>
+                <small>{useRecordedStartLine ? 'PIN・RCの実位置は自動で動かしません。推奨との差を確認し、必要なら地図から再記録してください。' : '④で保存すると、RCを固定してPINの計画位置をこの長さへ更新します。'}</small>
+              </div>
               {startLineLength !== undefined && startLineBearing !== undefined && (
                 <div className="start-line-basis__metrics">
                   <span><small>使用するライン</small><strong>{useRecordedStartLine ? '記録した実位置' : '現在の計画位置'}</strong></span>
                   <span><small>長さ</small><strong>{Math.round(startLineLength)} m</strong></span>
+                  <span><small>推奨との差</small><strong>{startLineDifference === 0 ? '同じ' : `${startLineDifference! > 0 ? '+' : ''}${startLineDifference} m`}</strong></span>
                   <span><small>PIN → RC</small><strong>{formatTrueBearing(startLineBearing)}</strong></span>
                 </div>
               )}
@@ -2388,6 +2437,9 @@ export default function App() {
                     <span>第{revision.revision}版{index === 0 && <em>現在</em>}</span>
                     <strong>{revision.courseCode}</strong>
                     <small>{revision.createdBy ?? '運営メンバー'}・{formatCourseRevisionTime(revision.createdAt)}・{revision.nodeCount}点</small>
+                    {revision.gateConfig.participantCount !== undefined && (
+                      <small>参加 {revision.gateConfig.participantCount}艇</small>
+                    )}
                     {revision.gateConfig.finishDistanceMetres !== undefined && (
                       <small>3マーク→FIN: {metresToNauticalMiles(revision.gateConfig.finishDistanceMetres).toFixed(2)} NM（約{Math.round(revision.gateConfig.finishDistanceMetres)} m）</small>
                     )}

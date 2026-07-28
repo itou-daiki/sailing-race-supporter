@@ -41,9 +41,25 @@ describe('PreEventCoursePlanner mobile navigation', () => {
       className: '470',
       courseCode: 'O2',
       windSpeed: 4,
+      participantCount: 30,
       finishLineMode: 'separate',
       targetLengthMetres: Number(recommendedCourseLength('470', 4, undefined, 'O2').kilometres.toFixed(2)) * 1_000,
     }))
+  })
+
+  it('updates the recommended start line and issued plan from participant count', async () => {
+    const onIssueEvent = vi.fn()
+    const { container } = render(<PreEventCoursePlanner onIssueEvent={onIssueEvent} onOpenEvents={vi.fn()} />)
+    const participantInput = within(container).getByRole('spinbutton', { name: '参加艇数' })
+
+    expect(within(container).getByText('推奨スタートライン 212 m')).toBeInTheDocument()
+    fireEvent.change(participantInput, { target: { value: '12' } })
+    expect(within(container).getByText('推奨スタートライン 85 m')).toBeInTheDocument()
+
+    const issueButton = within(container).getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
+    await waitFor(() => expect(issueButton).toBeEnabled())
+    fireEvent.click(issueButton)
+    expect(onIssueEvent).toHaveBeenCalledWith(expect.objectContaining({ participantCount: 12 }))
   })
 
   it('offers a practice finish that reuses RC with one F mark and no FIN boat', async () => {

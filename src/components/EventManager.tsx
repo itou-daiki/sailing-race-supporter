@@ -1,4 +1,5 @@
 import {
+  Anchor,
   CalendarDays,
   Archive,
   DatabaseBackup,
@@ -61,7 +62,7 @@ import { exportLocalEventData } from '../offlineStore'
 import { CoursePresetPicker } from './CoursePresetPicker'
 import { OwnerRecoveryKitPanel } from './OwnerRecoveryKitPanel'
 import { RaceAreaPicker } from './RaceAreaPicker'
-import { firstLegLengthMetresFromTotal, recommendedCourseLength, type CourseTemplate } from '../course'
+import { firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, type CourseTemplate } from '../course'
 import type { EventCreationPlan } from '../eventClient'
 import {
   WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES,
@@ -157,6 +158,7 @@ export function EventManager({
   const [startsOn, setStartsOn] = useState(localDate(defaultEventDay))
   const [endsOn, setEndsOn] = useState(localDate(defaultEventDay))
   const [raceCount, setRaceCount] = useState(3)
+  const [participantCount, setParticipantCount] = useState(initialCreationPlan?.participantCount ?? 30)
   const [operationMode, setOperationMode] = useState<OperationMode>('team')
   const [className, setClassName] = useState<SailingClass>(initialCreationPlan?.className ?? '470')
   const [courseCode, setCourseCode] = useState(initialCreationPlan?.courseCode ?? 'O2')
@@ -200,10 +202,16 @@ export function EventManager({
   const finishDistanceMetres = finishDistanceSupported
     ? selectedFinishDistanceMetres
     : undefined
+  const startLineRecommendation = useMemo(
+    () => recommendedStartLine(className, participantCount, windSpeed),
+    [className, participantCount, windSpeed],
+  )
   const basicDetailsReady = name.trim().length >= 2 && Boolean(startsOn) && endsOn >= startsOn && raceCount >= 1 && raceCount <= 20
   const warningTime = new Date(firstWarningAt)
   const warningDay = firstWarningAt.slice(0, 10)
-  const racePlanReady = !Number.isNaN(warningTime.getTime())
+  const racePlanReady = participantCount >= 1
+    && participantCount <= 300
+    && !Number.isNaN(warningTime.getTime())
     && warningDay >= startsOn
     && warningDay <= endsOn
     && (!finishDistanceSupported || finishDistanceInputValid)
@@ -420,6 +428,7 @@ export function EventManager({
         startsOn,
         endsOn,
         raceCount,
+        participantCount,
         operationMode,
         className,
         courseCode,
@@ -1091,8 +1100,14 @@ export function EventManager({
                   <div className="event-form-grid">
                     <label className="event-field"><span>初期風向（°T）</span><input type="number" min="0" max="359" value={windDirection} onChange={(event) => setWindDirection(Math.min(359, Math.max(0, Number(event.target.value))))} /></label>
                     <label className="event-field"><span>初期風速（kt）</span><input type="number" min="1" max="40" step="0.1" value={windSpeed} onChange={(event) => changeWindSpeed(Number(event.target.value))} /></label>
+                    <label className="event-field"><span>参加艇数</span><input aria-label="参加艇数" type="number" min="1" max="300" step="1" inputMode="numeric" value={participantCount} onChange={(event) => setParticipantCount(Math.min(300, Math.max(1, Math.round(Number(event.target.value) || 1))))} /><small>全レースの初期値・レースごとに後から変更可</small></label>
                     <label className="event-field"><span>目標レース時間（分）</span><input type="number" min="15" max="180" step="1" value={targetMinutes} onChange={(event) => changeTargetMinutes(Number(event.target.value))} /><small>艇種・風速と合わせて推奨距離を計算</small></label>
                     <label className="event-field"><span>初期推定総航程（km）</span><input type="number" min="0.5" max="30" step="0.1" value={targetLengthKm} onChange={(event) => setTargetLengthKm(event.target.value)} /><small>第1レグ 約{(firstLegLengthMetresFromTotal(Number(targetLengthKm) * 1_000, selectedCoursePreset.code as CourseTemplate, className, windSpeed, finishLineMode, finishDistanceMetres) / 1_000).toFixed(2)} km・艇種、風速、コースから算出</small></label>
+                  </div>
+                  <div className="event-start-line-recommendation">
+                    <span><Anchor size={17} /><strong>推奨スタートライン {startLineRecommendation.metres} m</strong></span>
+                    <small>{participantCount}艇 × 艇長 {startLineRecommendation.hullLengthMetres.toFixed(2)}m × 係数 {startLineRecommendation.multiplyingFactor.toFixed(1)}{startLineRecommendation.minimumApplied ? '・運用下限30m' : ''}</small>
+                    <p>World Sailingの艇数式を基準に、16kt以上では強風余裕を加えます。海況・潮流・参加者の経験に合わせて現場で最終確認してください。</p>
                   </div>
                 </section>
                 {!racePlanReady && <div className="event-step-readiness is-warning">
@@ -1132,6 +1147,7 @@ export function EventManager({
                     <div><dt>大会</dt><dd>{name.trim()}</dd></div>
                     <div><dt>開催日</dt><dd>{startsOn === endsOn ? startsOn : `${startsOn}〜${endsOn}`}</dd></div>
                     <div><dt>レース</dt><dd>{raceCount}レース・{className}</dd></div>
+                    <div><dt>参加艇数</dt><dd>{participantCount}艇</dd></div>
                     <div><dt>運営体制</dt><dd>{operationModeOption(operationMode).label}</dd></div>
                     <div><dt>初期コース</dt><dd>{selectedCoursePreset.optionLabel}</dd></div>
                     <div><dt>ゲート</dt><dd>{lowerGate ? 'あり（S・P）' : 'なし（単一マーク）'}</dd></div>
@@ -1139,6 +1155,7 @@ export function EventManager({
                     <div><dt>初期風</dt><dd>{windDirection}°T・{windSpeed.toFixed(1)} kt</dd></div>
                     <div><dt>目標時間</dt><dd>{targetMinutes}分</dd></div>
                     <div><dt>推定総航程</dt><dd>{Number(targetLengthKm).toFixed(1)} km</dd></div>
+                    <div><dt>スタートライン</dt><dd>推奨 {startLineRecommendation.metres} m</dd></div>
                     <div><dt>1R予告</dt><dd>{formatTimestamp(firstWarningAt)}</dd></div>
                     <div><dt>本部船位置</dt><dd>{center ? `${center.latitude.toFixed(5)}, ${center.longitude.toFixed(5)}` : '未設定'}</dd></div>
                   </dl>

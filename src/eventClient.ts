@@ -78,7 +78,7 @@ export interface CourseRevisionSummary {
   windDirection?: number
   windSpeed?: number
   targetLengthMetres?: number
-  gateConfig: { lower?: boolean; upper?: boolean; second?: boolean; finishLineMode?: FinishLineMode; finishDistanceMetres?: number; gates?: GateGeometry[] }
+  gateConfig: { lower?: boolean; upper?: boolean; second?: boolean; finishLineMode?: FinishLineMode; finishDistanceMetres?: number; participantCount?: number; gates?: GateGeometry[] }
   status: string
   basedOnRevision?: number
   createdBy?: string
@@ -127,6 +127,7 @@ export interface CreateEventInput {
   startsOn: string
   endsOn: string
   raceCount: number
+  participantCount: number
   className: SailingClass
   courseCode: string
   firstWarningAt: string
@@ -153,6 +154,7 @@ export interface EventCreationPlan {
   finishDistanceMetres?: number
   targetLengthMetres: number
   targetMinutes: number
+  participantCount: number
 }
 
 export interface RetentionPolicy {
@@ -502,7 +504,7 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
     races: response.races.map((race) => {
       const latest = (response.raceCorrections ?? []).find((correction) => correction.race_id === race.id)
       let corrections: { courseCode?: string; warningAt?: string; targetMinutes?: number } = {}
-      let courseConfig: { finishLineMode?: FinishLineMode; finishDistanceMetres?: number } = {}
+      let courseConfig: { finishLineMode?: FinishLineMode; finishDistanceMetres?: number; participantCount?: number } = {}
       try {
         if (latest) corrections = JSON.parse(latest.patch_json) as typeof corrections
       } catch { /* Invalid historical patches do not replace the finalized base record. */ }
@@ -559,6 +561,9 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
         status: race.status,
         warningAt: corrections.warningAt ?? race.warning_at,
         targetMinutes: corrections.targetMinutes ?? race.target_minutes,
+        participantCount: typeof courseConfig.participantCount === 'number'
+          ? Math.min(300, Math.max(1, Math.round(courseConfig.participantCount)))
+          : undefined,
         finalizedRevision: race.finalized_revision ?? undefined,
         finalizedAt: race.finalized_at ?? undefined,
         marks: bootstrapMarks(response, race.id),
@@ -782,6 +787,7 @@ export async function saveCourseRevision(
     lowerGate: boolean
     upperGate: boolean
     secondGate?: boolean
+    participantCount?: number
     finishLineMode?: FinishLineMode
     finishDistanceMetres?: number
     nodes: Array<{ markId: string; label: string; nodeType: string; rounding?: string; target: readonly [number, number] }>

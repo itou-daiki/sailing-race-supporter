@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bearingDegrees, distanceMetres, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength, totalLengthMetresFromFirstLeg } from '../src/course'
+import { bearingDegrees, distanceMetres, estimateEtaSeconds, firstLegLengthMetresFromTotal, generateCoursePlan, headingDifferenceDegrees, midpoint, recommendedCourseLength, recommendedStartLine, totalLengthMetresFromFirstLeg } from '../src/course'
 import { DEMO_RACES } from '../src/domain'
 
 describe('course calculations', () => {
@@ -22,6 +22,19 @@ describe('course calculations', () => {
 
   it('calculates a gate center without creating racing-yacht telemetry', () => {
     expect(midpoint([139.46, 35.28], [139.462, 35.282])).toEqual([139.461, 35.281])
+  })
+
+  it('recommends a fleet start line from participant count, hull length, and wind allowance', () => {
+    const standard = recommendedStartLine('470', 30, 8)
+    const strong = recommendedStartLine('470', 30, 18)
+    const smallPractice = recommendedStartLine('OP', 3, 8)
+
+    expect(standard.metres).toBe(212)
+    expect(standard.calculatedMetres).toBeCloseTo(30 * 4.7 * 1.5, 6)
+    expect(strong.metres).toBe(240)
+    expect(strong.multiplyingFactor).toBe(1.7)
+    expect(smallPractice.metres).toBe(30)
+    expect(smallPractice.minimumApplied).toBe(true)
   })
 
   it('uses the selected class target time without measuring racing yacht speed', () => {

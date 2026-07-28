@@ -1,5 +1,6 @@
 import { geodesicMidpoint } from './geo.js'
 import { resolveFinishDistanceMetres } from './finishDistance.js'
+import { recommendedStartLineLength } from './startLine.js'
 
 const EARTH_RADIUS_METRES = 6_371_008.8
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
@@ -28,6 +29,7 @@ export interface CoursePlanInput {
   secondGate?: boolean
   gateWidthMetres?: number
   startLineLengthMetres?: number
+  participantCount?: number
   windSpeed?: number
   finishLineMode?: FinishLineMode
   finishDistanceMetres?: number
@@ -124,25 +126,14 @@ export function totalLengthMetresFromFirstLeg(
   return firstLegLengthMetres * scaledLegs + model.fixedFinishDistanceMetres
 }
 
-export function recommendedStartLineLength(
-  totalLengthMetres: number,
-  courseCode: CourseTemplate,
-  className?: string,
-  windSpeed = 8,
-  finishLineMode: FinishLineMode = 'separate',
-  finishDistanceMetres?: number,
-): number {
-  const leg = firstLegLengthMetresFromTotal(totalLengthMetres, courseCode, className, windSpeed, finishLineMode, finishDistanceMetres)
-  return Math.min(600, Math.max(180, leg * 0.35))
-}
-
 export function generateCoursePlan(input: CoursePlanInput): CoursePlanNode[] {
   const wind = ((input.windDirection % 360) + 360) % 360
   const center = input.startLine ? geodesicMidpoint(input.startLine.pin, input.startLine.signal) : input.center
   const finishLineMode = input.finishLineMode ?? 'separate'
   const leg = Math.min(3_000, firstLegLengthMetresFromTotal(input.totalLengthMetres, input.courseCode, input.className, input.windSpeed, finishLineMode, input.finishDistanceMetres))
   const gateWidth = input.gateWidthMetres ?? Math.min(180, Math.max(70, leg * 0.12))
-  const lineLength = input.startLineLengthMetres ?? Math.min(600, Math.max(180, leg * 0.35))
+  const lineLength = input.startLineLengthMetres
+    ?? recommendedStartLineLength(input.className, input.participantCount, input.windSpeed)
   const upwind = destinationPoint(center, leg, wind)
   const innerGateOffset = Math.min(110, Math.max(70, leg * 0.09))
   const innerGateCenter = destinationPoint(center, innerGateOffset, wind)

@@ -11,12 +11,9 @@ import {
 export function buildPreEventCourseMarks(plan: EventCreationPlan): CourseMark[] {
   const courseCode = plan.courseCode as CourseTemplate
   const lineLength = recommendedStartLineLength(
-    plan.targetLengthMetres,
-    courseCode,
     plan.className,
+    plan.participantCount,
     plan.windSpeed,
-    plan.finishLineMode,
-    plan.finishDistanceMetres,
   )
   const pin = destinationPoint(plan.signalBoatPosition, lineLength, plan.windDirection - 90)
   return generateCoursePlan({
@@ -27,6 +24,7 @@ export function buildPreEventCourseMarks(plan: EventCreationPlan): CourseMark[] 
     totalLengthMetres: plan.targetLengthMetres,
     courseCode,
     className: plan.className,
+    participantCount: plan.participantCount,
     lowerGate: plan.lowerGate,
     upperGate: false,
     finishLineMode: plan.finishLineMode,
