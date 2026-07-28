@@ -4,7 +4,9 @@ const APP_SHELL = ['/manifest.webmanifest', '/icon.svg', '/icon-180.png', '/icon
 
 async function cacheApplicationShell() {
   const cache = await caches.open(CACHE_NAME)
-  const response = await fetch('/', { cache: 'reload' })
+  const shellUrl = new URL('/', self.location.origin)
+  shellUrl.searchParams.set('srs-build', BUILD_VERSION)
+  const response = await fetch(shellUrl, { cache: 'no-store' })
   if (!response.ok) throw new Error('Unable to cache application shell')
   const html = await response.clone().text()
   await cache.put('/', response)
@@ -33,7 +35,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           const copy = response.clone()
           void caches.open(CACHE_NAME).then((cache) => Promise.all([
