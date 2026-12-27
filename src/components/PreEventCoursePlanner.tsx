@@ -478,7 +478,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const plannerNotice = importedCourse ? '共有コースを表示中。変更はこの画面でのみ有効です。'
     : invalidLink ? '共有リンクが無効です。初期設定を表示しています。'
     : storageError ? '端末に保存できません。記録はこの画面でのみ有効です。'
-    : '現在地なしで試せます。共有時は本部船・マークの座標を含みます。'
+    : '艇種と参加艇数を決めてコースを作ります。共有時は本部船とマークの座標を含みます。'
 
   const coastClearanceDisplay = !settingsValid || firstLegLengthHasPendingChanges
     ? { status: 'unavailable' as const, label: '設定反映後に離岸距離を確認します' }
@@ -580,7 +580,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               ? '「風・長さ」で距離を確認し、全マークに反映してください。'
               : shareStatus || plannerNotice)}
           </strong>
-          <small>地図でマークを選ぶと、座標の確認と現在地からの案内ができます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
+          <small>現在地を使わずに配置を試せます。地図でマークを選ぶと、座標の確認と現在地からの案内ができます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
         </div>
       </section>
 
