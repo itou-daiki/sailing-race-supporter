@@ -8,6 +8,8 @@ interface PreEventMarkNavigationPanelProps {
   navigationDistanceMetres?: number
   currentPositionAccuracy?: number
   hasCurrentPosition: boolean
+  locationError?: string
+  temporary?: boolean
   onClose: () => void
   onToggleNavigation: () => void
   onRecordMark: () => void
@@ -20,6 +22,8 @@ export function PreEventMarkNavigationPanel({
   navigationDistanceMetres,
   currentPositionAccuracy,
   hasCurrentPosition,
+  locationError,
+  temporary,
   onClose,
   onToggleNavigation,
   onRecordMark,
@@ -43,7 +47,7 @@ export function PreEventMarkNavigationPanel({
           <Navigation size={19} />
           <span>
             <small>このマークまで</small>
-            <strong>{navigationDistanceMetres === undefined ? '現在地を取得中' : `あと ${Math.round(navigationDistanceMetres).toLocaleString('ja-JP')} m`}</strong>
+            <strong>{navigationDistanceMetres === undefined ? locationError ? '現在地を取得できません' : '現在地を取得中' : `あと ${Math.round(navigationDistanceMetres).toLocaleString('ja-JP')} m`}</strong>
           </span>
           {currentPositionAccuracy !== undefined && <small>GPS ±{Math.round(currentPositionAccuracy)}m</small>}
         </div>
@@ -64,14 +68,14 @@ export function PreEventMarkNavigationPanel({
           <LocateFixed size={16} />現在地で打つ
         </button>
         {mark.actual && (
-          <button type="button" className="is-danger" aria-label="端末内の記録座標を削除" onClick={onClearRecordedMark}>
+          <button type="button" className="is-danger" aria-label={temporary ? '共有コースの記録座標を削除' : '端末内の記録座標を削除'} onClick={onClearRecordedMark}>
             <Trash2 size={16} />
           </button>
         )}
       </div>
 
       {navigationActive && !hasCurrentPosition && (
-        <small className="pre-event-mark-panel__location-help">位置情報を許可すると、現在地からの残り距離を表示します。</small>
+        <small className="pre-event-mark-panel__location-help">{locationError || '位置情報を許可すると、現在地からの残り距離を表示します。'}</small>
       )}
     </section>
   )

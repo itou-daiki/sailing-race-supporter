@@ -22,7 +22,7 @@ export interface SharedCoursePayload {
 const SAILING_CLASSES = new Set<SailingClass>(['OP', 'ILCA 4', 'ILCA 6', 'ILCA 7', '420', '470', 'スナイプ'])
 const COURSE_CODES = new Set<CoursePresetCode>(['O2', 'I2', 'L2', 'L3', 'W2', 'T2', 'トライアングル'])
 
-function validPosition(value: unknown): value is LngLat {
+export function validPosition(value: unknown): value is LngLat {
   return Array.isArray(value)
     && value.length === 2
     && value.every((coordinate) => typeof coordinate === 'number' && Number.isFinite(coordinate))
@@ -58,13 +58,13 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
       || !value.className || !SAILING_CLASSES.has(value.className)
       || !value.courseCode || !COURSE_CODES.has(value.courseCode)
       || !validPosition(value.signalBoatPosition)
-      || typeof value.windDirection !== 'number' || value.windDirection < 0 || value.windDirection >= 360
-      || typeof value.windSpeed !== 'number' || value.windSpeed <= 0 || value.windSpeed > 80
+      || typeof value.windDirection !== 'number' || !Number.isInteger(value.windDirection) || value.windDirection < 0 || value.windDirection >= 360
+      || typeof value.windSpeed !== 'number' || value.windSpeed < 1 || value.windSpeed > 40 || !Number.isInteger(value.windSpeed * 10)
       || typeof value.lowerGate !== 'boolean'
       || (value.finishLineMode !== 'separate' && value.finishLineMode !== 'shared-rc')
       || (value.finishDistanceMetres !== undefined && !isValidCustomFinishDistanceMetres(value.finishDistanceMetres))
       || typeof value.targetLengthMetres !== 'number' || value.targetLengthMetres < 500 || value.targetLengthMetres > 100_000
-      || typeof value.targetMinutes !== 'number' || value.targetMinutes < 15 || value.targetMinutes > 180
+      || typeof value.targetMinutes !== 'number' || !Number.isInteger(value.targetMinutes) || value.targetMinutes < 15 || value.targetMinutes > 180
       || (value.participantCount !== undefined && (
         typeof value.participantCount !== 'number'
         || !Number.isInteger(value.participantCount)
@@ -76,7 +76,7 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
         && value.distanceBasis !== 'wind-standard'
         && value.distanceBasis !== 'first-mark-distance'
       )
-      || !value.marks || typeof value.marks !== 'object'
+      || !value.marks || typeof value.marks !== 'object' || Array.isArray(value.marks)
       || !Object.values(value.marks).every(validPosition)
     ) return undefined
     return value as SharedCoursePayload

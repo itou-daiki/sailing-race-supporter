@@ -1,3 +1,4 @@
+import { encodeSharedCourse, sharedCourseFromHash } from '../src/courseShare'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PreEventCoursePlanner } from '../src/components/PreEventCoursePlanner'
@@ -28,6 +29,7 @@ describe('PreEventCoursePlanner mobile navigation', () => {
       title: 'O2 コース設定',
       url: expect.stringContaining('#course='),
     })))
+    expect(sharedCourseFromHash(new URL(share.mock.calls[0][0].url).hash)?.marks).toEqual({})
   })
 
   it('separates the setup into course, position, and wind panels while keeping issuance available', async () => {
@@ -192,5 +194,62 @@ describe('PreEventCoursePlanner mobile navigation', () => {
 
     expect(within(container).getByRole('radio', { name: '1マーク距離を入力' })).toBeChecked()
     expect(within(container).getByText(/総航程 約4,238m・見込み 約/u)).toBeInTheDocument()
+  })
+})
+
+describe('course planning safeguards', () => {
+  it.each([
+    ['本部船の経度', ''], ['本部船の緯度', '86'], ['参加艇数', '0'],
+    ['風速（kt）', '-1'], ['風速（kt）', '0'], ['風向（°T）', '360'], ['目標レース時間（分）', '0'],
+  ])('blocks sharing and issuance for an invalid %s (%s)', async (name, value) => {
+    render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+    const issue = screen.getAllByRole('button', { name: '大会URLを発行' })[0]
+    await waitFor(() => expect(issue).toBeEnabled())
+    const input = screen.getByRole('spinbutton', { name })
+    const original = (input as HTMLInputElement).value
+    fireEvent.change(input, { target: { value } })
+    expect(input).toBeInvalid()
+    expect(screen.getByRole('button', { name: '設定コースを共有' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'コースだけを共有' })).toBeDisabled()
+    expect(issue).toBeDisabled()
+    fireEvent.change(input, { target: { value: original } })
+    await waitFor(() => expect(issue).toBeEnabled())
+  })
+
+  it('only shares a valid manual distance after it has been applied', () => {
+    render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+    const share = screen.getByRole('button', { name: '設定コースを共有' })
+    fireEvent.click(screen.getByRole('radio', { name: '1マーク距離を入力' }))
+    const distance = screen.getByRole('spinbutton', { name: '1マークまでの距離（m）' })
+    fireEvent.change(distance, { target: { value: '900.5' } })
+    const apply = screen.getByRole('button', { name: 'この設定を全マークに反映' })
+    expect(apply).toBeDisabled()
+    fireEvent.change(distance, { target: { value: '901' } })
+    expect(share).toBeDisabled()
+    fireEvent.click(apply)
+    expect(share).toBeEnabled()
+  })
+
+  it('keeps shared positions separate from the saved log and preserves custom metres', () => {
+    const setItem = vi.fn()
+    const storage = vi.spyOn(window, 'localStorage', 'get').mockReturnValue({
+      getItem: () => '{"O2:1":[131,33]}', setItem,
+    } as unknown as Storage)
+    const hash = encodeSharedCourse({
+      version: 1, className: '470', courseCode: 'O2', signalBoatPosition: [131.52, 33.27],
+      windDirection: 0, windSpeed: 8, lowerGate: true, finishLineMode: 'separate',
+      finishDistanceMetres: 333, targetLengthMetres: 5_400, targetMinutes: 50,
+      distanceBasis: 'target-time', marks: { '1': [131.53, 33.29] },
+    })
+    const previousUrl = window.location.href
+    try {
+      window.history.replaceState(null, '', '#course=' + hash)
+      render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+      expect(setItem).not.toHaveBeenCalled()
+      expect(screen.getByRole('spinbutton', { name: '3マークからフィニッシュまでの距離' })).toHaveValue(333)
+    } finally {
+      storage.mockRestore()
+      window.history.replaceState(null, '', previousUrl)
+    }
   })
 })

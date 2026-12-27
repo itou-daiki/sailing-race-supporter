@@ -1424,7 +1424,7 @@ describe('Cloudflare Workers runtime integration', () => {
         `INSERT INTO regattas
          (id, slug, name, owner_user_id, starts_on, ends_on, status, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-      ).bind(eventId, eventSlug, '参加復元テスト大会', ownerId, '2026-07-18', '2026-07-19', now, now),
+      ).bind(eventId, eventSlug, '参加復元テスト大会', ownerId, now.slice(0, 10), now.slice(0, 10), now, now),
     ])
     const mutationHeaders = {
       'content-type': 'application/json',
@@ -1460,8 +1460,8 @@ describe('Cloudflare Workers runtime integration', () => {
     const joined = await exchangeResponse.json<{
       member: { id: string; displayName: string; role: string; assignment: string }
     }>()
-    const firstMemberToken = sessionTokenFrom(exchangeResponse)
     expect(exchangeResponse.status).toBe(201)
+    const firstMemberToken = sessionTokenFrom(exchangeResponse)
     expect(joined.member).toMatchObject({ displayName: '第1マーク担当者', role: 'mark-boat', assignment: '1マーク' })
     expect((await exports.default.fetch(
       `https://example.test/api/events/${eventSlug}/bootstrap`,
@@ -1484,8 +1484,8 @@ describe('Cloudflare Workers runtime integration', () => {
     const recovered = await recoverResponse.json<{
       member: { id: string; displayName: string; role: string; assignment: string }
     }>()
-    const recoveredMemberToken = sessionTokenFrom(recoverResponse)
     expect(recoverResponse.status).toBe(200)
+    const recoveredMemberToken = sessionTokenFrom(recoverResponse)
     expect(recovered.member).toEqual(joined.member)
     expect((await exports.default.fetch(
       `https://example.test/api/events/${eventSlug}/bootstrap`,

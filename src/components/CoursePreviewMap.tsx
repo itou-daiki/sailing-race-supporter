@@ -145,6 +145,7 @@ export function CoursePreviewMap({
   const onPositionChangeRef = useRef(onSignalBoatPositionChange)
   const onMarkSelectRef = useRef(onMarkSelect)
   const [mapReady, setMapReady] = useState(false)
+  const [tileError, setTileError] = useState(false)
   const [mapError, setMapError] = useState(false)
   const [editingSignalBoat, setEditingSignalBoat] = useState(false)
   const features = useMemo(() => buildCourseFeatures(marks, route), [marks, route])
@@ -184,7 +185,9 @@ export function CoursePreviewMap({
         maxZoom: 18,
         minZoom: 6,
         opacity: 0.82,
-      }).addTo(map)
+      }).on('loading', () => setTileError(false))
+        .on('tileerror', () => setTileError(true))
+        .addTo(map)
       L.control.zoom({ position: containerRef.current.clientWidth <= 520 ? 'topright' : 'bottomright' }).addTo(map)
       L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map)
       courseLayerRef.current = L.layerGroup().addTo(map)
@@ -326,6 +329,8 @@ export function CoursePreviewMap({
       const marker = L.marker(toLatLng(mark.actual ?? mark.target), {
         autoPan: true,
         draggable: signalBoat && editingSignalBoat,
+        // Keep RC reachable even if PIN overlaps its touch target at low zoom.
+        zIndexOffset: signalBoat && editingSignalBoat ? 1000 : 0,
         icon: L.divIcon({
           className: 'pre-event-leaflet-marker',
           html: element.outerHTML,
@@ -342,12 +347,18 @@ export function CoursePreviewMap({
       })
       if (signalBoat) marker.on('dragend', () => {
         const next = marker.getLatLng()
+        marker.setLatLng(toLatLng(mark.actual ?? mark.target))
         onPositionChangeRef.current([next.lng, next.lat])
       })
     })
 
     const positionKey = marks.map((mark) => (mark.actual ?? mark.target).map((value) => value.toFixed(7)).join(',')).join('|')
-    if (fittedMarkPositionsRef.current !== positionKey) {
+    if (navigationMarkId && marks.some((mark) => mark.id === navigationMarkId)) {
+      // Navigation zooms to a single mark. Refit the course once it ends.
+      fittedMarkPositionsRef.current = ''
+    } else if (fittedMarkPositionsRef.current !== positionKey) {
+      map.stop()
+      map.invalidateSize({ pan: false })
       fittedMarkPositionsRef.current = positionKey
       const bounds = L.latLngBounds(marks.map((mark) => toLatLng(mark.actual ?? mark.target)))
       if (bounds.isValid()) map.fitBounds(bounds, {
@@ -458,7 +469,7 @@ export function CoursePreviewMap({
       </div>
       <div className={`pre-event-map__clearance is-${coastClearance.status}`}>
         {coastClearance.status === 'safe' ? <ShieldCheck size={15} /> : <AlertTriangle size={15} />}
-        <strong>{coastClearance.label}</strong>
+        <strong>{tileError && <span className="map-tile-warning">背景地図を取得できません<br /></span>}{coastClearance.label}</strong>
       </div>
       {!navigationActive && (
         <>
@@ -471,7 +482,20 @@ export function CoursePreviewMap({
             {editingSignalBoat ? <Check size={15} /> : <Move size={15} />}
             {editingSignalBoat ? '移動を完了' : '本部船の位置を変える'}
           </button>
-          <p className="pre-event-map__hint">{editingSignalBoat ? 'RCを押したままドラッグ' : 'マークをタップ：座標・ここに行く・現在地で打つ'}</p>
+          {editingSignalBoat && <p className="pre-event-map__hint">RCをドラッグして移動</p>}
+          <select
+            hidden={editingSignalBoat}
+            className="pre-event-map__mark-picker"
+            aria-label="地図のマークを選ぶ"
+            value={selectedMark?.id ?? ''}
+            onChange={(event) => {
+              const next = marks.find((mark) => mark.id === event.target.value)
+              if (next) onMarkSelect(next)
+            }}
+          >
+            <option value="" disabled>マーク一覧</option>
+            {marks.map((mark) => <option key={mark.id} value={mark.id}>{mark.shortLabel} {mark.label}</option>)}
+          </select>
         </>
       )}
     </section>

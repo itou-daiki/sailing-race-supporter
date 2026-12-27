@@ -1,17 +1,17 @@
 :root {
-  font-family: Inter, "Noto Sans JP", "Hiragino Kaku Gothic ProN", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--suite-type);
   color: #10273a;
   background: #dceef9;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --dodger: #1e90ff;
-  --dodger-strong: #0674d5;
+  --dodger-strong: #106cc6;
   --navy: #09273e;
   --navy-soft: #173e59;
   --sky-50: #f3faff;
   --sky-100: #e6f5ff;
   --sky-200: #cceaff;
-  --line: #d2e1eb;
+  --line: #dbe4ef;
   --muted: #4f6e84;
   --success: #0a9f73;
   --warning: #ee7b18;
@@ -220,8 +220,8 @@ select:focus-visible {
   color: #31566f;
   background: #f3f8fb;
   border: 1px solid #cbdde8;
-  border-radius: 10px;
-  font-size: 11px;
+  border-radius: 5px;
+  font-size: 13px;
   font-weight: 850;
   cursor: pointer;
 }
@@ -240,19 +240,8 @@ select:focus-visible {
   gap: 10px;
   padding: 7px 18px;
   color: #174f73;
-  background: #e4f4ff;
-  border-bottom: 1px solid #b9dff7;
-}
-
-.pre-event-intro > span {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #fff;
-  background: var(--dodger-strong);
-  border-radius: 10px;
+  background: var(--suite-tint);
+  border-bottom: 1px solid var(--suite-line);
 }
 
 .pre-event-intro > div {
@@ -261,19 +250,12 @@ select:focus-visible {
 }
 
 .pre-event-intro strong {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .pre-event-intro small {
   color: #55758a;
-  font-size: 9px;
-}
-
-.pre-event-share-status {
-  color: #087452;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 850;
+  font-size: 12px;
 }
 
 .pre-event-workspace {
@@ -281,7 +263,7 @@ select:focus-visible {
   min-height: 0;
   display: grid;
   grid-template-areas: "controls map";
-  grid-template-columns: minmax(350px, 410px) minmax(0, 1fr);
+  grid-template-columns: minmax(370px, 450px) minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -292,19 +274,17 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 12px;
+  padding: 16px 20px;
   overflow-y: auto;
-  background: #f6fbfe;
+  background: var(--suite-surface);
   border-right: 1px solid #c9dce8;
   overscroll-behavior: contain;
 }
 
 .pre-event-controls > section {
-  padding: 11px;
-  background: #fff;
-  border: 1px solid #d2e2ec;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(9, 39, 62, 0.05);
+  padding: 6px 0 16px;
+  background: var(--suite-surface);
+  border-bottom: 1px solid var(--suite-line);
 }
 
 .pre-event-controls > section > header {
@@ -323,7 +303,7 @@ select:focus-visible {
   color: #fff;
   background: var(--dodger-strong);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .pre-event-controls > section > header > span {
@@ -332,12 +312,12 @@ select:focus-visible {
 }
 
 .pre-event-controls > section > header strong {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .pre-event-controls > section > header small {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .pre-event-field-grid {
@@ -353,7 +333,7 @@ select:focus-visible {
   flex-direction: column;
   gap: 4px;
   color: #46677d;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -367,13 +347,14 @@ select:focus-visible {
   color: var(--navy);
   background: #f9fcfe;
   border: 1px solid #c9dce8;
-  border-radius: 8px;
-  font-size: 11px;
+  border-radius: 5px;
+  font-size: 13px;
   font-weight: 750;
 }
 
 .pre-event-field-grid label:nth-child(2):has(select) {
   grid-column: 1 / -1;
+  grid-row: 2;
 }
 
 .pre-event-course-summary {
@@ -384,18 +365,17 @@ select:focus-visible {
   padding: 7px 8px;
   color: #225d80;
   background: #edf8ff;
-  border-radius: 8px;
+  border-radius: 5px;
 }
 
 .pre-event-course-summary strong {
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .pre-event-course-summary span {
   overflow: hidden;
-  font-size: 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .pre-event-start-line-result {
@@ -407,7 +387,7 @@ select:focus-visible {
   color: #225d80;
   background: #f4faff;
   border: 1px solid #bddff6;
-  border-radius: 9px;
+  border-radius: 5px;
 }
 
 .pre-event-start-line-result > span {
@@ -415,13 +395,13 @@ select:focus-visible {
   align-items: center;
   gap: 6px;
   color: var(--dodger-strong);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .pre-event-start-line-result small,
 .pre-event-start-line-result em {
   color: #57758a;
-  font-size: 8px;
+  font-size: 12px;
   font-style: normal;
   line-height: 1.45;
 }
@@ -437,7 +417,7 @@ select:focus-visible {
 .pre-event-gate > span,
 .event-initial-gate > span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -448,8 +428,8 @@ select:focus-visible {
   color: #42667d;
   background: #eff5f8;
   border: 1px solid #d0e0e9;
-  border-radius: 8px;
-  font-size: 9px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 850;
   cursor: pointer;
 }
@@ -477,7 +457,7 @@ select:focus-visible {
   color: #244f69;
   background: #f4faff;
   border: 2px solid #8fc8ed;
-  border-radius: 12px;
+  border-radius: 5px;
 }
 
 .pre-event-distance-mode-card > header {
@@ -489,14 +469,14 @@ select:focus-visible {
 
 .pre-event-distance-mode-card > header strong {
   color: #075f9a;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .pre-event-distance-mode-card > header small,
 .pre-event-distance-mode-card > p {
   margin: 0;
   color: #567589;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -512,19 +492,19 @@ select:focus-visible {
   padding: 9px 10px;
   background: #fff;
   border: 1px solid #c1dbea;
-  border-radius: 9px;
+  border-radius: 5px;
 }
 
 .pre-event-distance-mode-preview span,
 .pre-event-distance-mode-preview small {
   color: #567589;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 750;
 }
 
 .pre-event-distance-mode-preview strong {
   color: var(--dodger-strong);
-  font-size: 12px;
+  font-size: 14px;
   text-align: right;
 }
 
@@ -536,7 +516,7 @@ select:focus-visible {
 .pre-event-distance-mode-card > p.is-pending,
 .pre-event-distance-mode-card > p.is-error {
   padding: 7px 9px;
-  border-radius: 7px;
+  border-radius: 5px;
   font-weight: 850;
 }
 
@@ -560,7 +540,7 @@ select:focus-visible {
   gap: 10px;
   padding: 12px;
   border: 1px solid #b9d8ee;
-  border-radius: 14px;
+  border-radius: 5px;
   background: #f4faff;
 }
 
@@ -596,7 +576,7 @@ select:focus-visible {
   min-height: 58px;
   padding: 9px 10px;
   border: 1px solid #b8cfdf;
-  border-radius: 11px;
+  border-radius: 5px;
   background: #fff;
   color: #294f67;
   text-align: left;
@@ -632,7 +612,7 @@ select:focus-visible {
   align-items: center;
   overflow: hidden;
   border: 1px solid #a9c7dc;
-  border-radius: 10px;
+  border-radius: 5px;
   background: #fff;
 }
 
@@ -674,8 +654,8 @@ select:focus-visible {
   color: var(--dodger-strong);
   background: #eaf7ff;
   border: 1px solid #aad9f7;
-  border-radius: 8px;
-  font-size: 10px;
+  border-radius: 5px;
+  font-size: 13px;
   font-weight: 850;
   cursor: pointer;
 }
@@ -683,7 +663,7 @@ select:focus-visible {
 .pre-event-error {
   margin: 6px 0 0;
   color: var(--danger);
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .pre-event-coast-safety {
@@ -696,7 +676,7 @@ select:focus-visible {
   color: #2c607b;
   background: #eef8fd;
   border: 1px solid #bcd9e8;
-  border-radius: 9px;
+  border-radius: 5px;
 }
 
 .pre-event-coast-safety > span {
@@ -711,12 +691,12 @@ select:focus-visible {
 }
 
 .pre-event-coast-safety strong {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .pre-event-coast-safety small {
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 
 .pre-event-coast-safety.is-safe {
@@ -738,8 +718,8 @@ select:focus-visible {
   color: #fff;
   background: #c65c00;
   border: 0;
-  border-radius: 7px;
-  font-size: 8px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 850;
   cursor: pointer;
 }
@@ -747,7 +727,7 @@ select:focus-visible {
 .pre-event-coast-adjustment {
   margin: 6px 0 0;
   color: #087452;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -763,7 +743,7 @@ select:focus-visible {
   align-items: center;
   gap: 4px;
   color: var(--dodger-strong);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 850;
   white-space: nowrap;
 }
@@ -780,12 +760,12 @@ select:focus-visible {
   gap: 2px 8px;
   color: #0a5689;
   border-color: #8bcaf3;
-  background: linear-gradient(135deg, #fff 0%, #eaf7ff 100%);
+  background: var(--suite-tint);
 }
 
 .pre-event-result > span,
 .pre-event-result > small {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .pre-event-result > strong {
@@ -808,13 +788,13 @@ select:focus-visible {
   padding: 6px 7px;
   background: rgba(255, 255, 255, 0.8);
   border: 1px solid #c8e0ee;
-  border-radius: 8px;
+  border-radius: 5px;
 }
 
 .pre-event-speed-breakdown dt {
   overflow: hidden;
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -823,13 +803,13 @@ select:focus-visible {
 .pre-event-speed-breakdown dd {
   margin: 2px 0 0;
   color: #124b6d;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 900;
 }
 
 .pre-event-speed-breakdown dd small {
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 
 .pre-event-result .pre-event-length {
@@ -846,8 +826,8 @@ select:focus-visible {
   color: #315f78;
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid #c8e0ee;
-  border-radius: 8px;
-  font-size: 9px;
+  border-radius: 5px;
+  font-size: 12px;
 }
 
 .pre-event-recommended-leg {
@@ -860,19 +840,19 @@ select:focus-visible {
   color: #315f78;
   background: #edf7fd;
   border: 1px solid #c2deed;
-  border-radius: 8px;
-  font-size: 9px;
+  border-radius: 5px;
+  font-size: 12px;
 }
 
 .pre-event-recommended-leg b {
   color: var(--dodger-strong);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .pre-event-recommended-leg small {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 
 .pre-event-course-dimensions {
@@ -884,7 +864,7 @@ select:focus-visible {
   color: #315f78;
   background: rgba(255, 255, 255, 0.86);
   border: 1px solid #c8e0ee;
-  border-radius: 8px;
+  border-radius: 5px;
 }
 
 .pre-event-course-dimensions > header {
@@ -896,17 +876,17 @@ select:focus-visible {
 
 .pre-event-course-dimensions > header strong {
   color: #0b5f91;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .pre-event-course-dimensions small {
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 
 .pre-event-course-dimensions dl {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
   gap: 4px;
   margin: 0;
 }
@@ -920,15 +900,15 @@ select:focus-visible {
 }
 
 .pre-event-course-dimensions dt {
-  color: #678397;
-  font-size: 7px;
+  color: #476277;
+  font-size: 11px;
   font-weight: 800;
 }
 
 .pre-event-course-dimensions dd {
   margin: 1px 0 0;
   color: #124b6d;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -936,7 +916,7 @@ select:focus-visible {
 .pre-event-total-distance small {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 
 .pre-event-leg-length-editor {
@@ -947,7 +927,7 @@ select:focus-visible {
   padding: 9px;
   background: #f8fcff;
   border: 1px solid #bad8ea;
-  border-radius: 10px;
+  border-radius: 5px;
 }
 
 .pre-event-leg-length-editor.has-pending {
@@ -967,17 +947,17 @@ select:focus-visible {
 
 .pre-event-leg-length-editor > header b {
   color: #0b5f91;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .pre-event-leg-length-editor > header small {
   color: #59778a;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .pre-event-length small {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -995,8 +975,8 @@ select:focus-visible {
   justify-content: center;
   gap: 5px;
   padding: 0 8px;
-  border-radius: 8px;
-  font-size: 9px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 900;
   cursor: pointer;
 }
@@ -1023,8 +1003,8 @@ select:focus-visible {
   padding: 6px 8px;
   color: #496b80;
   background: #edf6fb;
-  border-radius: 7px;
-  font-size: 8px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -1049,8 +1029,8 @@ select:focus-visible {
   color: #fff;
   background: var(--dodger-strong);
   border: 0;
-  border-radius: 9px;
-  font-size: 10px;
+  border-radius: 5px;
+  font-size: 13px;
   font-weight: 900;
   cursor: pointer;
 }
@@ -10953,7 +10933,7 @@ select:focus-visible {
 
 @media (max-width: 900px) {
   .pre-event-shell {
-    grid-template-rows: 52px 38px minmax(0, 1fr) 72px;
+    grid-template-rows: 56px minmax(38px, auto) minmax(0, 1fr) calc(72px + env(safe-area-inset-bottom));
     background: #dcecf6;
   }
 
@@ -10975,7 +10955,7 @@ select:focus-visible {
   .pre-event-header .brand-lockup strong {
     max-width: none;
     overflow: visible;
-    font-size: 13px;
+    font-size: 14px;
     text-overflow: clip;
     white-space: nowrap;
   }
@@ -10998,19 +10978,8 @@ select:focus-visible {
     padding: 4px 10px;
   }
 
-  .pre-event-intro > span {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-  }
-
-  .pre-event-intro > span svg {
-    width: 15px;
-    height: 15px;
-  }
-
   .pre-event-intro strong {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .pre-event-intro small {
@@ -11036,11 +11005,11 @@ select:focus-visible {
     gap: 5px;
     max-width: calc(100% - 16px);
     padding: 6px 8px;
-    border-radius: 9px;
+    border-radius: 5px;
   }
 
   .pre-event-map__status span {
-    font-size: 9px;
+    font-size: 12px;
     white-space: nowrap;
   }
 
@@ -11057,7 +11026,7 @@ select:focus-visible {
     left: 8px;
     max-width: calc(100% - 16px);
     padding: 5px 7px;
-    font-size: 8px;
+    font-size: 12px;
   }
 
   .pre-event-map__hint {
@@ -11065,7 +11034,7 @@ select:focus-visible {
     bottom: 50px;
     max-width: calc(100% - 16px);
     padding: 5px 7px;
-    font-size: 8px;
+    font-size: 12px;
     white-space: nowrap;
   }
 
@@ -11074,7 +11043,7 @@ select:focus-visible {
     left: 8px;
     min-height: 36px;
     padding: 0 9px;
-    font-size: 8px;
+    font-size: 12px;
   }
 
   .pre-event-mark-panel {
@@ -11093,7 +11062,7 @@ select:focus-visible {
   }
 
   .pre-event-mark-panel__coordinates {
-    font-size: 8px;
+    font-size: 12px;
   }
 
   .pre-event-map-mark {
@@ -11103,13 +11072,13 @@ select:focus-visible {
   }
 
   .pre-event-map-mark strong {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .pre-event-map-mark.is-signal-boat {
     min-width: 54px;
     min-height: 43px;
-    border-radius: 10px;
+    border-radius: 5px;
   }
 
   .pre-event-map-mark.is-finish-boat {
@@ -11121,11 +11090,8 @@ select:focus-visible {
     display: block;
     padding: 0 0 12px;
     overflow-y: auto;
-    scroll-behavior: smooth;
-    background: #f7fbfe;
+    scroll-padding-top: 112px;
     border: 0;
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -5px 18px rgba(9, 39, 62, 0.12);
     scrollbar-gutter: stable;
   }
 
@@ -11158,7 +11124,7 @@ select:focus-visible {
 
   .pre-event-mobile-overview small {
     color: #698497;
-    font-size: 7px;
+    font-size: 11px;
     font-weight: 750;
   }
 
@@ -11166,7 +11132,7 @@ select:focus-visible {
     max-width: 100%;
     overflow: hidden;
     color: #0a4f7a;
-    font-size: 10px;
+    font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -11195,7 +11161,7 @@ select:focus-visible {
     color: #547287;
     background: #f1f6f9;
     border: 1px solid #d5e3eb;
-    border-radius: 9px;
+    border-radius: 5px;
     cursor: pointer;
   }
 
@@ -11207,12 +11173,12 @@ select:focus-visible {
   }
 
   .pre-event-mobile-tabs b {
-    font-size: 9px;
+    font-size: 12px;
     line-height: 1.2;
   }
 
   .pre-event-mobile-tabs small {
-    font-size: 7px;
+    font-size: 11px;
     line-height: 1.2;
     white-space: nowrap;
   }
@@ -11226,9 +11192,8 @@ select:focus-visible {
 
   .pre-event-controls > .pre-event-step-panel {
     display: none;
-    margin: 10px 9px 0;
-    padding: 11px;
-    border-radius: 11px;
+    margin: 0;
+    padding: 14px 16px;
     box-shadow: none;
   }
 
@@ -11253,7 +11218,7 @@ select:focus-visible {
   .pre-event-field-grid input,
   .pre-event-length input {
     min-height: 44px;
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .pre-event-leg-length-actions button {
@@ -11265,12 +11230,12 @@ select:focus-visible {
   }
 
   .pre-event-coast-safety strong {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .pre-event-coast-safety button {
     min-height: 38px;
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .pre-event-course-summary span {
@@ -11312,7 +11277,7 @@ select:focus-visible {
 
   .pre-event-mobile-action small {
     color: #698497;
-    font-size: 7px;
+    font-size: 11px;
     font-weight: 750;
     white-space: nowrap;
   }
@@ -11335,9 +11300,9 @@ select:focus-visible {
     color: #fff;
     background: var(--dodger-strong);
     border: 0;
-    border-radius: 11px;
+    border-radius: 5px;
     box-shadow: 0 5px 13px rgba(8, 126, 232, 0.25);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 900;
     cursor: pointer;
   }
@@ -11365,9 +11330,9 @@ select:focus-visible {
     color: #fff;
     background: var(--dodger-strong);
     border: 0;
-    border-radius: 11px;
+    border-radius: 5px;
     box-shadow: 0 5px 13px rgba(8, 126, 232, 0.28);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 900;
     cursor: pointer;
   }
@@ -11379,7 +11344,7 @@ select:focus-visible {
 
 @media (max-width: 520px) {
   .pre-event-shell {
-    grid-template-rows: 52px 36px minmax(0, 1fr) 70px;
+    grid-template-rows: 56px minmax(38px, auto) minmax(0, 1fr) calc(70px + env(safe-area-inset-bottom));
   }
 
   .pre-event-workspace {
@@ -11401,7 +11366,7 @@ select:focus-visible {
   .pre-event-mobile-action__buttons button {
     gap: 5px;
     padding: 0 8px;
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .pre-event-map__status,
@@ -11479,11 +11444,11 @@ select:focus-visible {
 
 @media (max-width: 350px) {
   .pre-event-header .brand-lockup strong {
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .pre-event-mobile-overview strong {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .pre-event-mobile-tabs small {
@@ -11539,4 +11504,332 @@ select:focus-visible {
     max-width: 360px;
     min-height: 46px;
   }
+}
+
+/* Keep chart, control-room status colours and map symbols independent of the planner theme. */
+:root {
+  color-scheme: light;
+  --suite-ink: light-dark(#17202c, #e7eef9);
+  --suite-muted: light-dark(#556070, #b0c2d7);
+  --suite-title: light-dark(#0f5fa8, #8dcaff);
+  --suite-action: #106cc6;
+  --suite-line: light-dark(#dbe4ef, #364b62);
+  --suite-surface: light-dark(#fff, #101b2b);
+  --suite-tint: light-dark(#f6f9fd, #192b40);
+  --suite-type: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+}
+
+.dit-lab {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: white;
+}
+
+.dit-lab img {
+  width: 84px;
+  height: 84px;
+  max-width: none;
+}
+
+:is(a, button, input, select, summary, textarea):focus-visible {
+  outline: 3px solid var(--suite-title);
+  outline-offset: 2px;
+}
+
+.pre-event-shell {
+  color-scheme: light dark;
+  color: var(--suite-ink);
+  background: var(--suite-surface);
+}
+
+.pre-event-map,
+.pre-event-mark-panel,
+.pre-event-coast-safety {
+  color-scheme: light;
+  color: #10273a;
+}
+
+.app-header,
+.pre-event-header {
+  background: var(--suite-surface);
+  border-bottom: 2px solid var(--suite-ink);
+  box-shadow: none;
+}
+
+.brand-lockup strong,
+.pre-event-intro,
+.pre-event-start-line-result > span,
+.pre-event-distance-mode-card > header strong,
+.pre-event-distance-mode-preview strong,
+.pre-event-result > strong,
+.pre-event-wind-slider span,
+.pre-event-mobile-overview strong,
+.pre-event-mobile-action strong {
+  color: var(--suite-title);
+}
+
+.pre-event-header .brand-lockup strong {
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.25;
+}
+
+.brand-lockup small,
+.pre-event-intro small,
+.pre-event-controls > .pre-event-step-panel > header small,
+.pre-event-start-line-result :is(small, em),
+.pre-event-mobile-overview small,
+.pre-event-mobile-action small,
+.pre-event-distance-mode-preview :is(small, span),
+.pre-event-distance-mode-card > header small,
+.pre-event-distance-mode-card > p:not([class]),
+.pre-event-length small,
+.pre-event-shell .finish-distance-control :is(small:not(.is-error), p) {
+  color: var(--suite-muted);
+}
+
+.pre-event-header__actions button:not(.is-primary),
+.pre-event-mobile-tabs button:not(.is-active),
+.pre-event-gate button:not(.is-selected),
+.pre-event-location,
+.pre-event-leg-length-actions .is-reset,
+.pre-event-shell .finish-distance-control__options button {
+  color: var(--suite-title);
+  border-color: var(--suite-line);
+  background: var(--suite-tint);
+}
+
+.pre-event-mobile-tabs,
+.pre-event-mobile-action,
+.pre-event-distance-mode-preview,
+.pre-event-shell .finish-distance-control__input {
+  background: var(--suite-surface);
+  border-color: var(--suite-line);
+  box-shadow: none;
+}
+
+.pre-event-header__actions,
+.pre-event-controls > section {
+  flex-shrink: 0;
+}
+
+.pre-event-controls > section > header > b,
+.pre-event-mobile-tabs button > b {
+  font-size: 15px;
+  border-radius: 4px;
+}
+
+.pre-event-controls > .pre-event-step-panel > header strong {
+  font-size: 17px;
+}
+
+.pre-event-field-grid label,
+.pre-event-length,
+.pre-event-shell .finish-distance-control :is(.finish-distance-control__heading, .finish-distance-control__custom, input, b),
+.pre-event-gate > span {
+  color: var(--suite-ink);
+  font-size: 13px;
+}
+
+.pre-event-controls .pre-event-field-grid :is(input, select),
+.pre-event-length input {
+  color: var(--suite-ink);
+  background: var(--suite-surface);
+  border-color: light-dark(#a6b7ca, #667d97);
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.pre-event-field-grid select {
+  text-overflow: ellipsis;
+}
+
+.pre-event-gate {
+  margin-block: 12px;
+}
+
+.pre-event-gate button {
+  padding: 5px;
+  min-height: 42px;
+}
+
+.pre-event-shell button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.pre-event-shell button:enabled:hover {
+  outline: 2px solid var(--suite-title);
+  outline-offset: 1px;
+}
+
+.pre-event-mobile-overview,
+.pre-event-course-summary,
+.pre-event-start-line-result,
+.pre-event-distance-mode-card,
+.pre-event-distance-mode-card.is-first-mark-distance,
+.pre-event-shell .finish-distance-control {
+  background: var(--suite-tint);
+  color: var(--suite-ink);
+  border: 1px solid var(--suite-line);
+}
+
+.pre-event-shell .finish-distance-control__options button.is-selected {
+  border-color: var(--suite-title);
+  box-shadow: inset 0 0 0 1px var(--suite-title);
+  background: var(--suite-surface);
+}
+
+.pre-event-controls > .pre-event-result {
+  padding: 14px;
+  color: var(--suite-ink);
+}
+
+.pre-event-controls :is(.pre-event-total-distance, .pre-event-speed-breakdown, .pre-event-course-dimensions) {
+  color-scheme: light;
+}
+
+.pre-event-controls input[aria-invalid='true'] {
+  outline: 2px solid var(--danger);
+}
+
+.pre-event-intro .is-error,
+.pre-event-shell .pre-event-error,
+.pre-event-shell .finish-distance-control .is-error {
+  color: light-dark(#a32a27, #ffaea3);
+}
+
+.pre-event-coast-adjustment {
+  color: light-dark(#087452, #8ce8c9);
+}
+
+.pre-event-mobile-tabs button.is-active,
+.pre-event-mobile-action button {
+  box-shadow: none;
+}
+
+.pre-event-map .pre-event-map__edit-toggle,
+.pre-event-map .pre-event-map__clearance,
+.pre-event-map .pre-event-map__hint {
+  font-size: 12px;
+  border-radius: 5px;
+}
+
+.pre-event-map .pre-event-map__edit-toggle {
+  min-height: 42px;
+}
+
+@media (max-width: 900px) {
+  .pre-event-header {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .pre-event-header .brand-lockup strong {
+    font-size: clamp(14px, 4.5vw, 18px);
+    white-space: normal;
+  }
+
+  .pre-event-header .brand-lockup small {
+    display: none;
+  }
+
+  .pre-event-intro strong {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .pre-event-mobile-overview strong,
+  .pre-event-mobile-tabs b {
+    font-size: 13px;
+  }
+
+  .pre-event-mobile-overview > span {
+    border-color: var(--suite-line);
+  }
+
+  .pre-event-mobile-tabs button {
+    gap: 8px;
+  }
+
+  .pre-event-mobile-action__buttons button {
+    font-size: 13px;
+  }
+
+  .pre-event-shell .dit-lab {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 360px) {
+  .pre-event-mobile-overview strong,
+  .pre-event-mobile-tabs b,
+  .pre-event-mobile-action__buttons button {
+    font-size: 11px;
+  }
+}
+
+.pre-event-shell :is(input, select, button, label, dt) {
+  font-weight: 600;
+}
+
+.pre-event-shell strong {
+  font-weight: 700;
+}
+
+.pre-event-map__mark-picker {
+  position: absolute;
+  z-index: 4;
+  right: 58px;
+  bottom: 12px;
+  width: 132px;
+  height: 42px;
+  padding: 0 8px;
+  border: 1px solid #9fc6dc;
+  border-radius: 5px;
+  background: white;
+  color: #174f73;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+
+.pre-event-map__clearance .map-tile-warning {
+  color: #a54e00;
+}
+
+@media (max-width: 520px) {
+  .pre-event-map__mark-picker {
+    right: 8px;
+    bottom: 16px;
+    width: 110px;
+    font-size: 14px;
+  }
+
+  .pre-event-map.is-navigating .pre-event-map__clearance {
+    display: flex;
+  }
+}
+
+.pre-event-map .pre-event-map__hint {
+  display: block;
+  bottom: 18px;
+}
+
+@media (max-width: 520px) {
+  .pre-event-map .pre-event-map__hint {
+    right: 8px;
+    font-size: 11px;
+  }
+}
+
+.pre-event-mark-panel__coordinates small,
+.pre-event-mark-panel__location-help,
+.pre-event-mark-panel__title small {
+  font-size: 11px;
 }

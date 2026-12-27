@@ -98,7 +98,10 @@ function loadDemTile(tileX: number, tileY: number, fetcher: FetchLike): Promise<
   if (fetcher !== fetch) return load()
   const cached = sharedTileCache.get(key)
   if (cached) return cached
-  const promise = load()
+  const promise = load().then((tile) => {
+    if (!tile) sharedTileCache.delete(key)
+    return tile
+  })
   sharedTileCache.set(key, promise)
   return promise
 }
@@ -129,6 +132,10 @@ export async function assessCoastClearance(
   additionalPoints: readonly LngLat[] = [],
 ): Promise<CoastClearanceAssessment> {
   if (!coursePath.length && !additionalPoints.length) return { status: 'unavailable' }
+  // Old recordings can belong to a completely different venue. Check the
+  // shared course length limit before sampling or requesting elevation tiles.
+  const length = coursePath.slice(1).reduce((total, point, index) => total + distanceMetres(coursePath[index], point), 0)
+  if (!Number.isFinite(length) || length > 100_000) return { status: 'unavailable' }
   const samples = [...sampleCoursePath(coursePath), ...additionalPoints]
   const requiredTiles = new Map<string, { x: number; y: number }>()
   samples.forEach((position) => {

@@ -53,6 +53,7 @@ import { RaceTabs } from './components/RaceTabs'
 import { OperationalCommandBar } from './components/OperationalCommandBar'
 import { FieldReportComposer } from './components/FieldReportComposer'
 import { MobileCommandDock } from './components/MobileCommandDock'
+import { LabLink } from './components/LabLink'
 import { PreEventCoursePlanner } from './components/PreEventCoursePlanner'
 import {
   authenticatePasskey,
@@ -1970,7 +1971,7 @@ export default function App() {
     <div className={`app-shell ${canFinalizeRace || (locked && eventAccess?.isOwner) ? 'has-mobile-owner-actions' : ''}`}>
       <header className="app-header">
         <div className="brand-lockup">
-          <div className="brand-mark"><Anchor size={22} /></div>
+          <LabLink />
           <div>
             <strong>Sailing Race Supporter</strong>
             <small>Created by Dit-Lab.（Daiki ITO）</small>

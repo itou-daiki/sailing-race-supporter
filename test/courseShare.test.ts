@@ -50,6 +50,11 @@ describe('course-only sharing', () => {
   })
 
   it('rejects malformed or out-of-range shared data', () => {
+    for (const windSpeed of [0.9, 8.25, 41]) {
+      expect(decodeSharedCourse(encodeSharedCourse({ ...payload, windSpeed }))).toBeUndefined()
+    }
+    expect(decodeSharedCourse(encodeSharedCourse({ ...payload, windDirection: 10.5 }))).toBeUndefined()
+    expect(decodeSharedCourse(encodeSharedCourse({ ...payload, targetMinutes: 20.2 }))).toBeUndefined()
     expect(decodeSharedCourse('not-base64')).toBeUndefined()
     expect(decodeSharedCourse(encodeSharedCourse({ ...payload, windDirection: 400 }))).toBeUndefined()
     expect(decodeSharedCourse(encodeSharedCourse({ ...payload, finishDistanceMetres: 20 }))).toBeUndefined()

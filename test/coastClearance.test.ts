@@ -32,3 +32,23 @@ describe('coast clearance', () => {
     await expect(assessCoastClearance([[131.522, 33.279]], 300, fetcher)).resolves.toEqual({ status: 'unavailable' })
   })
 })
+
+it('does not request tiles for an implausible course spanning distant saved marks', async () => {
+  const fetcher = vi.fn(async () => new Response('', { status: 404 }))
+  await expect(assessCoastClearance([[131, 33], [133, 33]], 300, fetcher)).resolves.toEqual({ status: 'unavailable' })
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
+it('allows a failed tile lookup to recover after reconnection', async () => {
+  let online = false
+  vi.stubGlobal('fetch', async (url: string) => online && url.endsWith('.txt')
+    ? new Response(demTile('e'))
+    : new Response('', { status: 404 }))
+  try {
+    await expect(assessCoastClearance([[132.123, 33.456]])).resolves.toEqual({ status: 'unavailable' })
+    online = true
+    await expect(assessCoastClearance([[132.123, 33.456]])).resolves.toMatchObject({ status: 'safe' })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
