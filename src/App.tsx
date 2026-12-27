@@ -1,3 +1,4 @@
+import { deviceStorage } from './deviceStorage'
 import {
   AlertTriangle,
   Anchor,
@@ -147,7 +148,7 @@ const LogDrawer = lazy(() => import('./components/LogDrawer').then((module) => (
 const MapView = lazy(() => import('./components/MapView').then((module) => ({ default: module.MapView })))
 
 function storedNumber(key: string, fallback: number): number {
-  const value = Number(window.localStorage.getItem(key))
+  const value = Number(deviceStorage.getItem(key))
   return Number.isFinite(value) && value > 0 ? value : fallback
 }
 
@@ -162,10 +163,10 @@ function hasEventLocation(): boolean {
 
 function localMemberId(): string {
   const key = 'srs-local-member-id'
-  const existing = window.localStorage.getItem(key)
+  const existing = deviceStorage.getItem(key)
   if (existing) return existing
   const created = crypto.randomUUID()
-  window.localStorage.setItem(key, created)
+  deviceStorage.setItem(key, created)
   return created
 }
 
@@ -297,7 +298,7 @@ export default function App() {
   const [revisionError, setRevisionError] = useState<string>()
   const [boardScale, setBoardScale] = useState(() => storedNumber(SCALE_KEY, 100))
   const [boardDetail, setBoardDetail] = useState<BoardDetail>(() => {
-    const stored = window.localStorage.getItem(DETAIL_KEY)
+    const stored = deviceStorage.getItem(DETAIL_KEY)
     return stored === 'standard' || stored === 'detail' ? stored : 'overview'
   })
   const [mapSplit, setMapSplit] = useState(() => storedNumber(SPLIT_KEY, 58))
@@ -928,9 +929,9 @@ export default function App() {
     })
   }, [activeRace.id, messages, messagesOpen, sendRealtimeOperation])
 
-  useEffect(() => window.localStorage.setItem(SCALE_KEY, String(boardScale)), [boardScale])
-  useEffect(() => window.localStorage.setItem(DETAIL_KEY, boardDetail), [boardDetail])
-  useEffect(() => window.localStorage.setItem(SPLIT_KEY, String(mapSplit)), [mapSplit])
+  useEffect(() => deviceStorage.setItem(SCALE_KEY, String(boardScale)), [boardScale])
+  useEffect(() => deviceStorage.setItem(DETAIL_KEY, boardDetail), [boardDetail])
+  useEffect(() => deviceStorage.setItem(SPLIT_KEY, String(mapSplit)), [mapSplit])
   useEffect(() => {
     const interval = window.setInterval(() => setGuidanceNow(Date.now()), 15_000)
     return () => window.clearInterval(interval)
@@ -1974,7 +1975,7 @@ export default function App() {
           <LabLink />
           <div>
             <strong>Sailing Race Supporter</strong>
-            <small>Created by Dit-Lab.（Daiki ITO）</small>
+            <small>Created by Dit-Lab,(Daiki ITO)</small>
           </div>
         </div>
 

@@ -564,7 +564,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       <header className="pre-event-header">
         <div className="brand-lockup">
           <LabLink />
-          <span><strong>Sailing Race Supporter</strong><small>Created by Dit-Lab.（Daiki ITO）</small></span>
+          <span><strong>Sailing Race Supporter</strong><small>Created by Dit-Lab,(Daiki ITO)</small></span>
         </div>
         <div className="pre-event-header__actions">
           <button type="button" aria-label="参加・作成済みの大会を開く" onClick={onOpenEvents}><LogIn size={17} />参加・作成済みの大会</button>

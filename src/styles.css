@@ -11736,7 +11736,9 @@ select:focus-visible {
   }
 
   .pre-event-header .brand-lockup small {
-    display: none;
+    display: block;
+    font-size: 10px;
+    white-space: normal;
   }
 
   .pre-event-intro strong {

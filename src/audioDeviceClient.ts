@@ -1,3 +1,4 @@
+import { deviceStorage } from './deviceStorage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 interface OfficialAudioDevice {
@@ -35,10 +36,10 @@ const DEVICE_ID_KEY = 'srs-official-audio-device-id'
 const DEVICE_SECRET_KEY_PREFIX = 'srs-official-audio-device-secret'
 
 function localDeviceId(): string {
-  const stored = window.localStorage.getItem(DEVICE_ID_KEY)
+  const stored = deviceStorage.getItem(DEVICE_ID_KEY)
   if (stored) return stored
   const created = crypto.randomUUID()
-  window.localStorage.setItem(DEVICE_ID_KEY, created)
+  deviceStorage.setItem(DEVICE_ID_KEY, created)
   return created
 }
 
@@ -53,7 +54,7 @@ function secretKey(raceId: string, deviceId: string): string {
 }
 
 function localDeviceSecret(raceId: string, deviceId: string): string | undefined {
-  return window.localStorage.getItem(secretKey(raceId, deviceId)) ?? undefined
+  return deviceStorage.getItem(secretKey(raceId, deviceId)) ?? undefined
 }
 
 async function request(
@@ -157,7 +158,7 @@ export function useOfficialAudioDevice(options: {
       }),
     })
     if (!result.deviceSecret) throw new Error('公式音響端末の確認情報を受信できません')
-    window.localStorage.setItem(secretKey(options.raceId, deviceId), result.deviceSecret)
+    deviceStorage.setItem(secretKey(options.raceId, deviceId), result.deviceSecret)
     setDeviceSecret(result.deviceSecret)
     apply(options.raceId, result.device)
   }, [apply, deviceId, deviceLabel, options.eventSlug, options.raceId, options.serverOffsetMs])
@@ -171,7 +172,7 @@ export function useOfficialAudioDevice(options: {
         deviceSecret: localDeviceSecret(options.raceId, deviceId),
       }),
     })
-    window.localStorage.removeItem(secretKey(options.raceId, deviceId))
+    deviceStorage.removeItem(secretKey(options.raceId, deviceId))
     setDeviceSecret(undefined)
     apply(options.raceId, result.device)
   }, [apply, deviceId, options.eventSlug, options.raceId])

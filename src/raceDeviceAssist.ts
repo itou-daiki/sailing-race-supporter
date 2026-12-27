@@ -1,3 +1,4 @@
+import { deviceStorage } from './deviceStorage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createRaceReminders,
@@ -32,7 +33,7 @@ interface RaceDeviceAssistState {
 }
 
 function loadEnabled(): boolean {
-  return window.localStorage.getItem(ENABLED_KEY) === 'true'
+  return deviceStorage.getItem(ENABLED_KEY) === 'true'
 }
 
 function notificationPermission(): NotificationSupport {
@@ -41,7 +42,7 @@ function notificationPermission(): NotificationSupport {
 
 function readDeliveredKeys(): string[] {
   try {
-    const value = JSON.parse(window.localStorage.getItem(DELIVERED_KEY) ?? '[]')
+    const value = JSON.parse(deviceStorage.getItem(DELIVERED_KEY) ?? '[]')
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
   } catch {
     return []
@@ -50,7 +51,7 @@ function readDeliveredKeys(): string[] {
 
 function rememberDeliveredKeys(keys: readonly string[]) {
   const merged = [...new Set([...readDeliveredKeys(), ...keys])].slice(-MAX_DELIVERED_KEYS)
-  window.localStorage.setItem(DELIVERED_KEY, JSON.stringify(merged))
+  deviceStorage.setItem(DELIVERED_KEY, JSON.stringify(merged))
 }
 
 async function showRaceReminder(title: string, body: string, url: string, tag: string): Promise<void> {
@@ -180,7 +181,7 @@ export function useRaceDeviceAssist(input: RaceDeviceAssistInput): RaceDeviceAss
   const toggle = useCallback(async () => {
     if (enabled) {
       setEnabled(false)
-      window.localStorage.setItem(ENABLED_KEY, 'false')
+      deviceStorage.setItem(ENABLED_KEY, 'false')
       await releaseWakeLock()
       return
     }
@@ -191,7 +192,7 @@ export function useRaceDeviceAssist(input: RaceDeviceAssistInput): RaceDeviceAss
     }
     setPermission(nextPermission)
     setEnabled(true)
-    window.localStorage.setItem(ENABLED_KEY, 'true')
+    deviceStorage.setItem(ENABLED_KEY, 'true')
   }, [enabled, releaseWakeLock])
 
   const notificationStatus = permission === 'granted'
