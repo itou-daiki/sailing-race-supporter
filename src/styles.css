@@ -11835,3 +11835,42 @@ select:focus-visible {
 .pre-event-mark-panel__title small {
   font-size: 11px;
 }
+
+.signal-fix {
+  margin-bottom: 10px;
+  padding: 10px;
+  background: var(--suite-tint);
+  border-left: 4px solid var(--suite-title);
+  color: var(--suite-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.signal-fix [role="status"] { display: grid; gap: 2px; }
+.signal-fix strong { color: var(--suite-title); font-size: 16px; }
+.signal-fix-actions { display: flex; gap: 8px; margin-top: 8px; }
+.signal-fix-actions button {
+  flex: 1;
+  min-height: 44px;
+  background: var(--suite-surface);
+  border: 1px solid var(--suite-title);
+  border-radius: 5px;
+  color: var(--suite-title);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.signal-fix-actions button:focus-visible {
+  outline: 3px solid var(--suite-ink);
+  outline-offset: 2px;
+}
+.signal-fix-actions button + button {
+  flex: 1.5;
+  border-color: var(--suite-action);
+  color: white;
+  background: var(--suite-action);
+}
+.pre-event-step-panel[data-mobile-panel="position"] .pre-event-error {
+  font-size: 14px;
+  line-height: 1.5;
+}

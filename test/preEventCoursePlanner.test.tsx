@@ -1,5 +1,5 @@
 import { encodeSharedCourse, sharedCourseFromHash } from '../src/courseShare'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PreEventCoursePlanner } from '../src/components/PreEventCoursePlanner'
 import { recommendedCourseLength, totalLengthMetresFromFirstLeg } from '../src/course'
@@ -12,6 +12,39 @@ vi.mock('../src/coastClearance', () => ({
 afterEach(() => cleanup())
 
 describe('PreEventCoursePlanner mobile navigation', () => {
+  it('keeps manual edits when GPS replies late and applies a new fix only after confirmation', () => {
+    const requests: PositionCallback[] = []
+    const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      getCurrentPosition: (success: PositionCallback) => requests.push(success),
+      watchPosition: () => 1,
+      clearWatch: vi.fn(),
+    } })
+    try {
+      render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
+      const longitude = screen.getByLabelText('本部船の経度')
+      const request = () => fireEvent.click(screen.getByRole('button', { name: 'スマホの現在地を使う' }))
+      const fix = { coords: { longitude: 140.4321, latitude: 35.6789, accuracy: 12 } } as GeolocationPosition
+      request()
+      fireEvent.change(longitude, { target: { value: '139.123' } })
+      act(() => requests[0](fix))
+      expect(longitude).toHaveValue(139.123)
+      expect(screen.queryByText('この位置に変更')).toBeNull()
+      request()
+      act(() => requests[1](fix))
+      expect(longitude).toHaveValue(139.123)
+      expect(screen.getByText(/精度の目安 ±12 m/)).toBeVisible()
+      expect(screen.getByRole('button', { name: 'コースだけを共有' })).toBeDisabled()
+      fireEvent.click(screen.getByRole('button', { name: 'この位置に変更' }))
+      expect(longitude).toHaveValue(140.4321)
+      expect(screen.getByLabelText('本部船の緯度')).toHaveValue(35.6789)
+    } finally {
+      cleanup()
+      if (original) Object.defineProperty(navigator, 'geolocation', original)
+      else Reflect.deleteProperty(navigator, 'geolocation')
+    }
+  })
+
   it('places course sharing beside event issuance in the mobile action footer', async () => {
     const share = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'share', { configurable: true, value: share })

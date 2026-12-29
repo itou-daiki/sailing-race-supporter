@@ -141,6 +141,14 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       : recommendation.firstLegKilometres * 1_000,
   )))
   const [locationError, setLocationError] = useState<string>()
+  const [signalFix, setSignalFix] = useState<'pending' | { position: LngLat; accuracy: number }>()
+  const signalRequest = useRef(0)
+  const cancelSignalFix = useCallback(() => {
+    // getCurrentPosition has no cancellation handle. Ignore late callbacks.
+    signalRequest.current += 1
+    setSignalFix(undefined)
+  }, [])
+  useEffect(() => () => { signalRequest.current += 1 }, [])
   const [coastCheck, setCoastCheck] = useState<{ pathKey: string; assessment: CoastClearanceAssessment }>({
     pathKey: '',
     assessment: { status: 'unavailable' },
@@ -178,6 +186,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     : ''
   const settingsValid = !inputError
   const changeCoordinates = (lng: string, lat: string) => {
+    cancelSignalFix()
     setLongitude(lng)
     setLatitude(lat)
     const next: LngLat = [Number(lng), Number(lat)]
@@ -275,7 +284,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       finishDistanceMetres,
     )
     : undefined
-  const canShareCourse = settingsValid && !relocatingCourse && !firstLegLengthHasPendingChanges
+  const canShareCourse = signalFix === undefined && settingsValid && !relocatingCourse && !firstLegLengthHasPendingChanges
   const canIssueEvent = canShareCourse && coastClearance.status === 'safe'
 
   const setRecommendedCourseLength = (nextRecommendation: ReturnType<typeof recommendedCourseLength>) => {
@@ -307,6 +316,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   }
 
   const changeClass = (nextClass: SailingClass) => {
+    cancelSignalFix()
     const nextCode = normalizeCoursePresetCode(nextClass, courseCode)
     const preset = coursePresetForClass(nextClass, nextCode)
     setClassName(nextClass)
@@ -315,6 +325,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   }
 
   const changeCourse = (nextCode: CoursePresetCode) => {
+    cancelSignalFix()
     const preset = coursePresetForClass(className, nextCode)
     setCourseCode(nextCode)
     setLowerGate(preset.route.some((point) => point.includes('S/')))
@@ -339,6 +350,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const setSignalPosition = useCallback((position: LngLat) => {
     if (!validPosition(position)) return
     if (localMarkPositions[`${selectedPreset.code}:RC`] && !window.confirm('本部船の記録を削除して、予定位置を変更しますか？')) return
+    cancelSignalFix()
     setSignalCoordinates(position)
     setLongitude(position[0].toFixed(7))
     setLatitude(position[1].toFixed(7))
@@ -350,7 +362,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       return next
     })
     setLocationError(undefined)
-  }, [selectedPreset.code, localMarkPositions])
+  }, [selectedPreset.code, localMarkPositions, cancelSignalFix])
 
   const useCurrentLocation = () => {
     setLocationError(undefined)
@@ -358,23 +370,41 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       setLocationError('この端末では位置情報を利用できません。緯度・経度を直接入力してください。')
       return
     }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const next: LngLat = [position.coords.longitude, position.coords.latitude]
-        setCurrentPosition(next)
-        setCurrentPositionAccuracy(position.coords.accuracy)
-        setSignalPosition(next)
-      },
-      () => {
-        setCurrentPosition(undefined)
-        setCurrentPositionAccuracy(undefined)
-        setLocationError('現在地を取得できません。緯度・経度を直接入力してください。')
-      },
-      { enableHighAccuracy: true, timeout: 12_000 },
-    )
+    const request = ++signalRequest.current
+    setSignalFix('pending')
+    const fail = (error?: GeolocationPositionError) => {
+      if (request !== signalRequest.current) return
+      cancelSignalFix()
+      setCurrentPosition(undefined)
+      setCurrentPositionAccuracy(undefined)
+      setLocationError(error?.code === 1
+        ? '位置情報が許可されていません。地図または緯度・経度で位置を指定できます。'
+        : '現在地を取得できません。緯度・経度を直接入力してください。')
+    }
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (request !== signalRequest.current) return
+          const next: LngLat = [coords.longitude, coords.latitude]
+          if (!validPosition(next) || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) {
+            fail()
+            return
+          }
+          setCurrentPosition(next)
+          setCurrentPositionAccuracy(coords.accuracy)
+          setLocationError(undefined)
+          setSignalFix({ position: next, accuracy: coords.accuracy })
+        },
+        fail,
+        { enableHighAccuracy: true, timeout: 12_000 },
+      )
+    } catch {
+      fail()
+    }
   }
 
   const openMobileStep = (step: 'course' | 'position' | 'wind') => {
+    if (step !== 'position') cancelSignalFix()
     setMobileStep(step)
     if (controlsRef.current) controlsRef.current.scrollTop = 0
   }
@@ -656,7 +686,29 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
 
           <section className={`pre-event-step-panel ${mobileStep === 'position' ? 'is-mobile-active' : ''}`} data-mobile-panel="position">
             <header><b>2</b><span><strong>本部船の位置</strong><small>風上を向いて右側・スターボード端</small></span></header>
-            <button type="button" className="pre-event-location" onClick={useCurrentLocation}><LocateFixed size={16} />スマホの現在地を使う</button>
+            {signalFix ? (
+              <div className="signal-fix">
+                <div role="status">
+                  {signalFix === 'pending' ? (
+                    <strong>現在地を取得中…</strong>
+                  ) : (
+                    <>
+                      <strong>本部船の候補位置（未反映）</strong>
+                      <span>経度 {signalFix.position[0].toFixed(7)} ／ 緯度 {signalFix.position[1].toFixed(7)}</span>
+                      <span>取得時の精度の目安 ±{Math.ceil(signalFix.accuracy)} m</span>
+                    </>
+                  )}
+                </div>
+                <div className="signal-fix-actions">
+                  <button type="button" autoFocus onClick={cancelSignalFix}>取り消す</button>
+                  {signalFix !== 'pending' && (
+                    <button type="button" onClick={() => setSignalPosition(signalFix.position)}>この位置に変更</button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="pre-event-location" onClick={useCurrentLocation}><LocateFixed size={16} />スマホの現在地を使う</button>
+            )}
             <div className="pre-event-field-grid">
               <label><span>経度</span><input aria-label="本部船の経度" type="number" inputMode="decimal" min="-180" max="180" step="any" aria-invalid={!longitudeValid} value={longitude} onChange={(event) => changeCoordinates(event.target.value, latitude)} /></label>
               <label><span>緯度</span><input aria-label="本部船の緯度" type="number" inputMode="decimal" min="-85" max="85" step="any" aria-invalid={!latitudeValid} value={latitude} onChange={(event) => changeCoordinates(longitude, event.target.value)} /></label>

@@ -398,6 +398,9 @@ export function CoursePreviewMap({
     if (hasFittedCurrentPositionRef.current) return
     hasFittedCurrentPositionRef.current = true
     const bounds = L.latLngBounds(marks.map((mark) => toLatLng(mark.actual ?? mark.target)))
+    // A distant device (e.g. planning from school) would collapse all marks
+    // into one target. Navigation fits the device and destination separately.
+    if (!bounds.isValid() || !bounds.pad(0.5).contains(toLatLng(currentPosition))) return
     bounds.extend(toLatLng(currentPosition))
     map.fitBounds(bounds, { animate: true, duration: 0.3, maxZoom: 15, padding: [56, 64] })
   }, [currentPosition, mapReady, marks])
