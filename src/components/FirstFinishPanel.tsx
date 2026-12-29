@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, FlagTriangleRight, Timer } from 'lucide-react'
-import { useState } from 'react'
+import { useRaceField } from '../useRaceField'
 import type { FinishRecord, RaceDefinition } from '../domain'
 
 interface FirstFinishPanelProps {
@@ -18,8 +18,8 @@ function finishTime(iso: string): string {
 }
 
 export function FirstFinishPanel({ race, record, canRecord, canAdopt, onRecord, onAdopt }: FirstFinishPanelProps) {
-  const [sailNumber, setSailNumber] = useState('')
-  const [note, setNote] = useState('')
+  const [sailNumber, setSailNumber] = useRaceField(race.id, '')
+  const [note, setNote] = useRaceField(race.id, '')
   const observations = record?.observations.filter((observation) => observation.status === 'active') ?? []
   const adopted = observations.find((observation) => observation.id === record?.adoptedObservationId)
   const raceAcceptsFinish = race.status === 'racing' || race.status === 'provisional' || race.status === 'finalized'
@@ -33,7 +33,7 @@ export function FirstFinishPanel({ race, record, canRecord, canAdopt, onRecord, 
     <article className={`first-finish-card ${adopted ? 'is-adopted' : ''}`} aria-label="先頭フィニッシュ記録">
       <header>
         <div>
-          <span className="eyebrow"><FlagTriangleRight size={14} /> フィニッシュ</span>
+          <span className="eyebrow"><FlagTriangleRight size={14} /> {race.number}・{race.className} フィニッシュ</span>
           <strong>{headline}</strong>
           <small>{adopted?.sailNumber ? `セール番号 ${adopted.sailNumber}` : adopted ? 'セール番号 未入力' : race.status === 'finalized' && !observations.length ? '確定スナップショットに採用記録がありません' : '目視した瞬間を記録・後から採用'}</small>
         </div>

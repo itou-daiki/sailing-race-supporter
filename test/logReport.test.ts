@@ -68,3 +68,16 @@ describe('printable event log report', () => {
     expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
   })
 })
+
+it('distinguishes observation and receipt using JST and preserves the filter on paper', () => {
+  const receivedAt = '2026-07-18T01:03:18.111Z'
+  const html = buildPrintableEventLogHtml({
+    ...report, category: 'mark', entries: [{
+      ...report.entries[0], category: 'mark', className: '470', receivedAt,
+      occurredAt: '2026-07-18T00:51:22.345Z', detail: `受信 ${receivedAt}`,
+    }],
+  }, { eventSlug: 'summer-regatta', eventName: '夏季大会', raceId: 'race-1', raceLabel: '1R 470' })
+  expect(html).toContain('1R 470 ／ マーク')
+  expect(html).toContain('09:51:22.345')
+  expect(html).toContain('10:03:18.111')
+})

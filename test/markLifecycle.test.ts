@@ -1,3 +1,4 @@
+import { raceAssignment } from '../src/raceAssignment'
 import { describe, expect, it } from 'vitest'
 import { bootstrapMarks, type MarkBootstrapSource } from '../src/eventClient'
 
@@ -33,6 +34,25 @@ function event(
 }
 
 describe('mark lifecycle bootstrap', () => {
+  it('resolves assigned marks by area and id even with identical mark names', () => {
+    const scopes = [
+      { raceAreaId: 'B', markId: 'b1', committeeBoatId: 'beta' },
+      { raceAreaId: 'A', markId: 'a1', committeeBoatId: 'alpha' },
+    ]
+    expect(raceAssignment(scopes, 'A', ['a1', 'a2'])).toEqual({ boatId: 'alpha', markIds: ['a1'] })
+    expect(raceAssignment(scopes, 'B', ['b1'])).toEqual({ boatId: 'beta', markIds: ['b1'] })
+    expect(raceAssignment(scopes, 'C', ['c1'])).toEqual({ boatId: undefined, markIds: [] })
+  })
+
+  it('uses the planner identifiers for finish positions without creating extra targets', () => {
+    const labels = ['シグナルボート', 'スタート・ピン', '内側ゲート 4S', 'フィニッシュ艇', 'フィニッシュマーク']
+    const marks = bootstrapMarks({
+      courseNodes: labels.map((label, i) => ({ ...courseNodes[0], label, node_order: i, mark_id: String(i) })),
+      markEvents: [],
+    }, 'race-1')
+    expect(marks.map((mark) => mark.shortLabel)).toEqual(['RC', 'PIN', '4S', 'FIN', 'F'])
+  })
+
   it('keeps drop, verification, and recovery positions separate after reload', () => {
     const marks = bootstrapMarks({
       courseNodes,

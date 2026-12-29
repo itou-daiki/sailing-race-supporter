@@ -1,27 +1,15 @@
-import { loadEventLogExport, type EventLogCategory, type EventLogResponse } from './logClient'
+import { categoryLabels } from '../shared/logCategories'
+import { logDetail, loadEventLogExport, type EventLogCategory, type EventLogResponse } from './logClient'
 
 const APP_NAME = 'Sailing Race Supporter'
 const CREATOR = 'Created by Dit-Lab.（Daiki ITO）'
-
-const categoryLabels: Record<EventLogCategory, string> = {
-  audit: '監査',
-  mark: 'マーク',
-  wind: '風',
-  current: '潮流',
-  signal: '信号',
-  schedule: '予告予定',
-  passage: '先頭通過',
-  finish: 'フィニッシュ',
-  task: 'タスク',
-  message: '連絡',
-  position: '運営ボート位置',
-}
 
 export interface EventLogReportOptions {
   eventSlug: string
   eventName: string
   raceId: string | null
   raceLabel?: string
+  category?: EventLogCategory | 'all'
 }
 
 function escapeHtml(value: unknown): string {
@@ -42,14 +30,15 @@ function displayTime(value: string): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
+    second: '2-digit', fractionalSecondDigits: 3, timeZone: 'Asia/Tokyo', timeZoneName: 'short',
   }).format(date)
 }
 
 function reportScope(report: EventLogResponse, options: EventLogReportOptions): string {
   const raceId = report.raceId === undefined ? options.raceId : report.raceId
-  if (raceId === null) return '大会全体'
-  return options.raceLabel || '選択レース'
+  const race = raceId === null ? '大会全体' : options.raceLabel || '選択レース'
+  const category = report.category ?? options.category
+  return category && category !== 'all' ? `${race} ／ ${categoryLabels[category]}` : race
 }
 
 function categorySummary(report: EventLogResponse): string {
@@ -73,9 +62,9 @@ function reportRows(report: EventLogResponse): string {
     return `<tr>
       <td class="number">${index + 1}</td>
       <td><time datetime="${escapeHtml(entry.occurredAt)}">${escapeHtml(displayTime(entry.occurredAt))}</time></td>
-      <td>${escapeHtml(entry.raceNumber ?? '大会全体')}</td>
+      <td>${escapeHtml(entry.className ? `${entry.raceNumber} ${entry.className}` : entry.raceNumber ?? '大会全体')}</td>
       <td><span class="category">${escapeHtml(categoryLabels[entry.category])}</span></td>
-      <td><strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml(entry.detail || '詳細なし')}</small></td>
+      <td><strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml(logDetail(entry, displayTime))}</small></td>
       <td>${escapeHtml(entry.actor)}</td>
       <td>${entry.sequence === null ? '<span class="muted">—</span>' : `#${entry.sequence}`}${hash}</td>
     </tr>`
@@ -175,7 +164,7 @@ export function buildPrintableEventLogHtml(report: EventLogResponse, options: Ev
     </dl>
     <ul class="summary" aria-label="記録種別の内訳">${categorySummary(report)}</ul>
     <table>
-      <thead><tr><th>No.</th><th>発生時刻</th><th>レース</th><th>種別</th><th>内容・詳細</th><th>操作者</th><th>監査連番・ハッシュ</th></tr></thead>
+      <thead><tr><th>No.</th><th>発生時刻</th><th>レース</th><th>種別</th><th>内容・詳細</th><th>操作者</th><th>連番・ハッシュ</th></tr></thead>
       <tbody>${reportRows(report)}</tbody>
     </table>
     <footer class="report-footer">
@@ -207,7 +196,7 @@ export async function openEventLogPrintView(options: EventLogReportOptions): Pro
   printWindow.opener = null
   writePrintDocument(printWindow, loadingDocument(options.eventName))
   try {
-    const report = await loadEventLogExport(options.eventSlug, options.raceId)
+    const report = await loadEventLogExport(options.eventSlug, options.raceId, options.category)
     writePrintDocument(printWindow, buildPrintableEventLogHtml(report, options))
     printWindow.document.getElementById('srs-print-button')?.addEventListener('click', () => {
       printWindow.focus()

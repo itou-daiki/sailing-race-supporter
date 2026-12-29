@@ -4,12 +4,16 @@ import type { AppEnv } from './index.js'
 import { requireSession } from './security.js'
 import { formatTrueBearing } from '../shared/trueBearing.js'
 
-export type LogCategory = 'audit' | 'mark' | 'wind' | 'current' | 'signal' | 'schedule' | 'passage' | 'finish' | 'task' | 'message' | 'position'
+import { categoryLabels, logFileName, type LogCategory } from '../shared/logCategories.js'
+
+export type { LogCategory }
 
 export interface EventLogEntry {
   id: string
   raceId: string | null
   raceNumber: string | null
+  className?: string | null
+  receivedAt?: string
   sequence: number | null
   occurredAt: string
   category: LogCategory
@@ -53,7 +57,11 @@ function markDetail(row: Row): string {
     ? `ハンディGPS入力${typeof payload.coordinateEntryMode === 'string' ? `（${entryModes[payload.coordinateEntryMode] ?? payload.coordinateEntryMode}）` : ''}`
     : payload.source === 'device-geolocation' ? 'スマホGPS' : null
   return [
-    `位置 ${coordinates(row)}`,
+    typeof payload.courseRevision === 'number' ? `コース第${payload.courseRevision}版` : '版記録なし',
+    typeof payload.plannedLeg === 'string' ? payload.plannedLeg : null,
+    Array.isArray(payload.reference) ? `計画RC（緯度, 経度） ${payload.reference[1]}, ${payload.reference[0]}` : null,
+    `記録位置 ${coordinates(row)}`,
+    `受信 ${text(row.received_at)}`,
     source,
     typeof payload.coordinateDatum === 'string' ? `測地系 ${payload.coordinateDatum}` : null,
     typeof row.accuracy_metres === 'number' ? `GPS精度 ±${Math.round(row.accuracy_metres)}m` : 'GPS精度 記録なし',
@@ -151,7 +159,7 @@ export function eventLogsToCsv(entries: readonly EventLogEntry[], metadata: Even
   const header = ['連番', 'レース', '発生時刻', '種別', '内容', '操作者', '詳細', 'イベントハッシュ']
   const rows = entries.map((entry) => [
     entry.sequence,
-    entry.raceNumber ?? '大会全体',
+    entry.className ? `${entry.raceNumber} ${entry.className}` : entry.raceNumber ?? '大会全体',
     entry.occurredAt,
     entry.category,
     entry.title,
@@ -166,12 +174,16 @@ async function rows(env: AppEnv, sql: string, values: Array<string | number | nu
   return (await env.DB.prepare(sql).bind(...values).all<Row>()).results
 }
 
-async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | null, limit: number): Promise<EventLogEntry[]> {
+async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | null, limit: number, category: LogCategory | 'all'): Promise<EventLogEntry[]> {
+  // Scope before LIMIT so a busy race cannot hide every observation of one kind.
+  const query = (kind: LogCategory, sql: string, params: Array<string | number | null>) =>
+    category === 'all' || category === kind ? rows(env, sql, params) : Promise.resolve<Row[]>([])
+
   const regattaId = access.eventId
   const values = [regattaId, raceId, raceId, limit]
   const messageValues = [access.memberId, regattaId, raceId, raceId, access.memberId, access.isOwner ? 1 : 0, limit]
   const [audit, marks, wind, current, signals, schedules, passages, finishes, tasks, messages, positions] = await Promise.all([
-    rows(env, `SELECT audit.id, audit.race_id, race.race_number, audit.sequence, audit.action,
+    query('audit', `SELECT audit.id, audit.race_id, race.race_number, race.class_name, audit.sequence, audit.action,
                       audit.entity_type, audit.reason, audit.server_time AS occurred_at,
                       COALESCE(member.display_name, user.display_name, 'システム') AS actor,
                       audit.event_hash
@@ -181,17 +193,19 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                LEFT JOIN users user ON user.id = audit.actor_user_id
                WHERE audit.regatta_id = ? AND (? IS NULL OR audit.race_id = ?)
                ORDER BY audit.server_time DESC LIMIT ?`, values),
-    rows(env, `SELECT event.id, event.race_id, race.race_number, event.sequence, event.event_type,
+    query('mark', `SELECT event.id, event.race_id, race.race_number, race.class_name, event.sequence, event.event_type,
                       event.lng, event.lat, event.accuracy_metres, event.payload_json,
-                      event.server_time AS occurred_at,
-                      mark.label, COALESCE(member.display_name, '不明') AS actor
+                      event.client_time AS occurred_at, event.server_time AS received_at,
+                      COALESCE(CASE WHEN json_valid(event.payload_json)
+                        THEN json_extract(event.payload_json, '$.courseLabel') END, mark.label) AS label,
+                      COALESCE(member.display_name, '不明') AS actor
                FROM mark_events event
                JOIN races race ON race.id = event.race_id
                JOIN marks mark ON mark.id = event.mark_id
                LEFT JOIN event_members member ON member.id = event.member_id
                WHERE race.regatta_id = ? AND (? IS NULL OR event.race_id = ?)
-               ORDER BY event.server_time DESC LIMIT ?`, values),
-    rows(env, `SELECT observation.id, observation.race_id, race.race_number,
+               ORDER BY event.client_time DESC, event.sequence DESC LIMIT ?`, values),
+    query('wind', `SELECT observation.id, observation.race_id, race.race_number, race.class_name,
                       observation.observed_at AS occurred_at, observation.direction_degrees,
                       observation.speed_knots, observation.gust_knots, observation.source AS actor,
                       mark.label AS mark_label
@@ -200,7 +214,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                LEFT JOIN marks mark ON mark.id = observation.mark_id
                WHERE observation.regatta_id = ? AND (? IS NULL OR observation.race_id = ?)
                ORDER BY observation.observed_at DESC LIMIT ?`, values),
-    rows(env, `SELECT observation.id, observation.race_id, race.race_number,
+    query('current', `SELECT observation.id, observation.race_id, race.race_number, race.class_name,
                       observation.observed_at AS occurred_at, observation.direction_degrees,
                       observation.speed_knots, observation.lng, observation.lat,
                       observation.confidence, observation.source AS actor
@@ -208,7 +222,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                LEFT JOIN races race ON race.id = observation.race_id
                WHERE observation.regatta_id = ? AND (? IS NULL OR observation.race_id = ?)
                ORDER BY observation.observed_at DESC LIMIT ?`, values),
-    rows(env, `SELECT event.id, event.race_id, race.race_number, event.signal_type,
+    query('signal', `SELECT event.id, event.race_id, race.race_number, race.class_name, event.signal_type,
                       event.executed_at AS occurred_at, event.scheduled_at,
                       event.visual_executed_at, event.sound_executed_at, event.sound_status,
                       event.payload_json,
@@ -218,7 +232,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                LEFT JOIN event_members member ON member.id = event.member_id
                WHERE race.regatta_id = ? AND (? IS NULL OR event.race_id = ?)
                ORDER BY event.executed_at DESC LIMIT ?`, values),
-    rows(env, `SELECT event.id, event.race_id, race.race_number,
+    query('schedule', `SELECT event.id, event.race_id, race.race_number, race.class_name,
                       event.created_at AS occurred_at, event.previous_warning_at,
                       event.warning_at, event.reason, event.source, event.shifted_task_count,
                       member.display_name AS actor
@@ -227,7 +241,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                JOIN event_members member ON member.id = event.member_id
                WHERE race.regatta_id = ? AND (? IS NULL OR event.race_id = ?)
                ORDER BY event.created_at DESC LIMIT ?`, values),
-    rows(env, `SELECT observation.id, observation.race_id, race.race_number,
+    query('passage', `SELECT observation.id, observation.race_id, race.race_number, race.class_name,
                       observation.passed_at AS occurred_at, observation.lap_number,
                       mark.label, observation.sync_quality, observation.was_offline,
                       member.display_name AS actor,
@@ -246,7 +260,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                )
                WHERE race.regatta_id = ? AND (? IS NULL OR observation.race_id = ?)
                ORDER BY observation.passed_at DESC LIMIT ?`, values),
-    rows(env, `SELECT observation.id, observation.race_id, race.race_number,
+    query('finish', `SELECT observation.id, observation.race_id, race.race_number, race.class_name,
                       observation.finished_at AS occurred_at, observation.finish_position,
                       observation.sail_number, observation.sync_quality, observation.was_offline,
                       member.display_name AS actor,
@@ -262,7 +276,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                )
                WHERE race.regatta_id = ? AND (? IS NULL OR observation.race_id = ?)
                ORDER BY observation.finished_at DESC LIMIT ?`, values),
-    rows(env, `SELECT event.id, event.race_id, race.race_number, event.status,
+    query('task', `SELECT event.id, event.race_id, race.race_number, race.class_name, event.status,
                       event.revision, event.server_time AS occurred_at,
                       task.title, member.display_name AS actor
                FROM operational_task_events event
@@ -271,7 +285,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                JOIN event_members member ON member.id = event.member_id
                WHERE race.regatta_id = ? AND (? IS NULL OR event.race_id = ?)
                ORDER BY event.server_time DESC LIMIT ?`, values),
-    rows(env, `SELECT message.id, message.race_id, race.race_number,
+    query('message', `SELECT message.id, message.race_id, race.race_number, race.class_name,
                       message.sent_at AS occurred_at, message.priority, message.body,
                       message.body_hash, message.deleted_at,
                       member.display_name AS actor, target.label AS target_label,
@@ -288,7 +302,7 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
                  AND (? IS NULL OR message.race_id = ?)
                  AND (message.sender_member_id = ? OR permitted.message_id IS NOT NULL OR ? = 1)
                ORDER BY message.sent_at DESC LIMIT ?`, messageValues),
-    rows(env, `SELECT sample.id, sample.race_id, race.race_number, sample.sampled_at AS occurred_at,
+    query('position', `SELECT sample.id, sample.race_id, race.race_number, race.class_name, sample.sampled_at AS occurred_at,
                       sample.lng, sample.lat, sample.speed_knots, sample.course_degrees,
                       boat.name AS actor
                FROM position_samples sample
@@ -300,52 +314,52 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
 
   const entries: EventLogEntry[] = [
     ...audit.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: number(row.sequence), occurredAt: text(row.occurred_at), category: 'audit' as const,
       title: text(row.action), actor: text(row.actor, 'システム'),
       detail: [text(row.entity_type), text(row.reason)].filter(Boolean).join('・'), eventHash: nullableText(row.event_hash),
     })),
     ...marks.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
-      sequence: number(row.sequence), occurredAt: text(row.occurred_at), category: 'mark' as const,
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
+      sequence: number(row.sequence), occurredAt: text(row.occurred_at), category: 'mark' as const, receivedAt: text(row.received_at),
       title: `${text(row.label)}：${markEventLabel(text(row.event_type))}`, actor: text(row.actor, '不明'),
       detail: markDetail(row), eventHash: null,
     })),
     ...wind.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'wind' as const, title: '風向風速観測',
       actor: text(row.actor, '不明'),
       detail: `${row.mark_label ? `${text(row.mark_label)}・` : ''}風向 ${formatTrueBearing(Number(row.direction_degrees))}・${row.speed_knots}kt${row.gust_knots == null ? '' : `・ガスト${row.gust_knots}kt`}`,
       eventHash: null,
     })),
     ...current.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'current' as const, title: '潮流観測',
       actor: text(row.actor, '不明'),
       detail: `流向 ${formatTrueBearing(Number(row.direction_degrees))}→・${row.speed_knots}kt・信頼度 ${confidenceLabel(row.confidence)}・位置 ${coordinates(row)}`,
       eventHash: null,
     })),
     ...signals.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'signal' as const,
       title: signalTitle(text(row.signal_type)), actor: text(row.actor, '不明'),
       detail: signalDetail(row), eventHash: null,
     })),
     ...schedules.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'schedule' as const,
       title: 'レース予告予定を変更', actor: text(row.actor, '不明'),
       detail: `${text(row.previous_warning_at)} → ${text(row.warning_at)}・理由 ${text(row.reason)}・未完了タスク ${row.shifted_task_count}件を再計算`,
       eventHash: null,
     })),
     ...passages.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'passage' as const,
       title: `先頭競技ヨット ${text(row.label, 'マーク')}通過`, actor: text(row.actor, '不明'),
       detail: `${row.lap_number}周目・${row.adopted ? '採用済' : '観測候補'}・同期 ${text(row.sync_quality)}${row.was_offline ? '・オフライン' : ''}`, eventHash: null,
     })),
     ...finishes.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'finish' as const,
       title: row.finish_position === 1 ? '先頭競技ヨット フィニッシュ' : `${row.finish_position}位 フィニッシュ`,
       actor: text(row.actor, '不明'),
@@ -353,20 +367,20 @@ async function collectLogs(env: AppEnv, access: EventAccess, raceId: string | nu
       eventHash: null,
     })),
     ...tasks.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'task' as const,
       title: text(row.title), actor: text(row.actor, '不明'),
       detail: `${taskStatus(text(row.status))}・第${row.revision}版`, eventHash: null,
     })),
     ...messages.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'message' as const,
       title: text(row.body), actor: text(row.actor, '不明'),
       detail: `${row.deleted_at ? `本文削除 ${text(row.deleted_at)}・` : ''}宛先 ${text(row.target_label, '大会全体')}・優先度 ${text(row.priority)}・既読 ${row.read_count}/${row.target_count}・確認 ${row.acknowledged_count}/${row.target_count}${row.body_hash ? `・本文ハッシュ ${text(row.body_hash)}` : ''}`,
       eventHash: null,
     })),
     ...positions.map((row) => ({
-      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number),
+      id: text(row.id), raceId: nullableText(row.race_id), raceNumber: nullableText(row.race_number), className: nullableText(row.class_name),
       sequence: null, occurredAt: text(row.occurred_at), category: 'position' as const,
       title: `${text(row.actor)} 位置サンプル`, actor: text(row.actor, '不明'),
       detail: `位置 ${coordinates(row)}・SOG ${row.speed_knots ?? '—'}kt・${typeof row.course_degrees === 'number' ? `COG ${formatTrueBearing(row.course_degrees)}` : 'COG —（低速または取得不可）'}`, eventHash: null,
@@ -393,22 +407,26 @@ export async function handleLogRequest(request: Request, env: AppEnv): Promise<R
     if (!race) return json({ error: 'Race not found' }, { status: 404 })
     raceNumber = race.race_number
   }
+  const filter = url.searchParams.get('category') ?? 'all'
+  if (filter !== 'all' && !Object.hasOwn(categoryLabels, filter)) return json({ error: 'Invalid category' }, { status: 400 })
+  const category = filter as LogCategory | 'all'
   const format = url.searchParams.get('format') ?? 'json'
   const exportMode = format === 'csv' || url.searchParams.get('download') === '1'
   const requestedLimit = Number(url.searchParams.get('limit') ?? 250)
   const limit = exportMode
     ? 2_500
     : Number.isFinite(requestedLimit) ? Math.min(500, Math.max(25, Math.trunc(requestedLimit))) : 250
-  const entries = await collectLogs(env, access, raceId, limit)
-  const filename = `${access.eventSlug}-${raceId ? 'race' : 'event'}-log`
+  const entries = await collectLogs(env, access, raceId, limit, category)
+  const filename = logFileName(access.eventSlug, raceId, category)
   const createdAt = new Date().toISOString()
   if (format === 'csv') {
     return new Response(eventLogsToCsv(entries, {
       eventName: access.eventName,
-      scope: raceNumber ?? '大会全体',
+      scope: [raceNumber ?? '大会全体', category === 'all' ? null : categoryLabels[category]].filter(Boolean).join(' ／ '),
       createdAt,
     }), {
       headers: {
+        'x-log-category': category,
         'content-type': 'text/csv; charset=utf-8',
         'content-disposition': `attachment; filename="${filename}.csv"`,
         'cache-control': 'no-store',
@@ -423,6 +441,7 @@ export async function handleLogRequest(request: Request, env: AppEnv): Promise<R
     createdBy: 'Sailing Race Supporter / Created by Dit-Lab.（Daiki ITO）',
     event: { id: access.eventId, slug: access.eventSlug, name: access.eventName },
     raceId,
+    category,
     entries,
-  }, exportMode ? { headers: { 'content-disposition': `attachment; filename="${filename}.json"` } } : {})
+  }, exportMode ? { headers: { 'x-log-category': category, 'content-disposition': `attachment; filename="${filename}.json"` } } : {})
 }

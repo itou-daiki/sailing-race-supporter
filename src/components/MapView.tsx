@@ -1,3 +1,6 @@
+import { fixError, planningFix, type PlanningFix } from '../planningGps'
+import { placeMarkLabels } from '../markLayout'
+import { plannedLegLabel } from '../../shared/geo'
 import {
   AlertTriangle,
   Anchor,
@@ -41,11 +44,12 @@ import { assessCoastClearance, type CoastClearanceAssessment } from '../coastCle
 interface MapViewProps {
   marks: readonly CourseMark[]
   boats: readonly CommitteeBoat[]
-  wind: WindObservation
-  current: CurrentObservation
+  wind?: WindObservation
+  current?: CurrentObservation
   selectedMarkId?: string
   onSelectMark: (markId?: string) => void
-  onUseCurrentLocation: (position: LngLat, motion: { speedKnots?: number; courseDegrees?: number; accuracyMetres?: number }) => void
+  canShareLocation: boolean
+  onUseCurrentLocation: (fix?: PlanningFix, motion?: { speedKnots?: number; courseDegrees?: number }) => void
   onRecordDrop: (markId: string) => void
   onRecordManualPosition: (
     markId: string,
@@ -118,13 +122,46 @@ function fitMapToRace(map: MapLibreMap, marks: readonly CourseMark[], raceAreaCe
     map.jumpTo({ center: [...(marks[0].actual ?? marks[0].target)], zoom: 15 })
     return
   }
-  const mobile = map.getContainer().clientWidth <= 520
+  const { clientWidth, clientHeight } = map.getContainer()
+  const mobile = clientWidth <= 520
+  const top = Math.min(136, Math.round(clientHeight * 0.36))
+  const bottom = Math.min(mobile ? 142 : 175, Math.round(clientHeight * 0.34))
   map.fitBounds(bounds, {
-    padding: mobile
-      ? { top: 118, right: 126, bottom: 158, left: 94 }
-      : { top: 92, right: 108, bottom: 116, left: 96 },
+    padding: { top, right: Math.min(104, clientWidth / 4), bottom, left: Math.min(76, clientWidth / 5) },
     maxZoom: 15,
     duration: 0,
+  })
+}
+
+function arrangeLabels(map: MapLibreMap, markers: maplibregl.Marker[]) {
+  const canvas = map.getContainer()
+  const bounds = canvas.getBoundingClientRect()
+  const column = canvas.closest('.map-column') ?? canvas.parentElement
+  const controls = column?.querySelectorAll(
+    '.map-topbar, .map-legend, .map-actions, .map-mark-strip, .maplibregl-ctrl, .map-basemap-status, .course-advisor',
+  )
+  const reserved = Array.from(controls ?? []).flatMap((element) => {
+    const rect = element.getBoundingClientRect()
+    if (!rect.width || !rect.height) return []
+    return [{ left: rect.left - bounds.left, top: rect.top - bounds.top,
+      right: rect.right - bounds.left, bottom: rect.bottom - bounds.top }]
+  })
+  const anchors = markers.map((marker) => {
+    const { x, y } = map.project(marker.getLngLat())
+    const { offsetWidth: width, offsetHeight: height } = marker.getElement()
+    return { x, y, width, height, fixed: false }
+  })
+  const offsets = placeMarkLabels(anchors, canvas.clientWidth, canvas.clientHeight, reserved)
+  markers.forEach((marker, i) => {
+    const [dx, dy] = offsets[i]
+    marker.setOffset([dx, dy])
+    const line = marker.getElement().querySelector('i')!
+    const distance = Math.hypot(dx, dy)
+    line.hidden = !distance
+    if (!distance) return
+    const edge = Math.min(anchors[i].width / Math.abs(dx), anchors[i].height / Math.abs(dy)) / 2
+    line.style.width = `${Math.max(0, distance * (1 - edge))}px`
+    line.style.transform = `translate(${-dx}px, ${-dy}px) rotate(${Math.atan2(dy, dx)}rad)`
   })
 }
 
@@ -135,6 +172,7 @@ export function MapView({
   current,
   selectedMarkId,
   onSelectMark,
+  canShareLocation,
   onUseCurrentLocation,
   onRecordDrop,
   onRecordManualPosition,
@@ -170,11 +208,12 @@ export function MapView({
   const placementPreviewRef = useRef<maplibregl.Marker | null>(null)
   const watchRef = useRef<number | undefined>(undefined)
   const manualEditorRef = useRef<HTMLFormElement>(null)
-  const firstTrackingFix = useRef(true)
+  const watchGeneration = useRef(0)
   const [mapReady, setMapReady] = useState(false)
   const [basemapUnavailable, setBasemapUnavailable] = useState(false)
   const [locationError, setLocationError] = useState<string>()
-  const [tracking, setTracking] = useState(false)
+  const [trackingRace, setTrackingRace] = useState<string>()
+  const tracking = trackingRace === raceId && canShareLocation
   const [expandedMarkId, setExpandedMarkId] = useState<string>()
   const [manualEditorMarkId, setManualEditorMarkId] = useState<string>()
   const [manualEntryMode, setManualEntryMode] = useState<CoordinateEntryMode>('dmm-tail-4')
@@ -213,6 +252,7 @@ export function MapView({
   const initialFeaturesRef = useRef(features)
   const initialCenterRef = useRef<LngLat>(raceAreaCenter ?? marks[0]?.actual ?? marks[0]?.target ?? [131.5221959, 33.2786648])
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
+  const reference = marks.find((mark) => mark.label === 'シグナルボート')?.target
   const selectedMarkPosition = selectedMark ? selectedMark.actual ?? selectedMark.target : undefined
   const mapPlacementMode = Boolean(selectedMark && mapPlacementMarkId === selectedMark.id)
   const selectedIsStartEndpoint = selectedMark?.label === 'スタート・ピン' || selectedMark?.label === 'シグナルボート'
@@ -238,8 +278,8 @@ export function MapView({
   const selectedWindAge = selectedWindReading
     ? observationAgeSeconds(selectedWindReading.observation.observedAt, freshnessNow)
     : undefined
-  const windAgeSeconds = observationAgeSeconds(wind.observedAt, freshnessNow)
-  const currentAgeSeconds = observationAgeSeconds(current.observedAt, freshnessNow)
+  const windAgeSeconds = wind ? observationAgeSeconds(wind.observedAt, freshnessNow) : 0
+  const currentAgeSeconds = current ? observationAgeSeconds(current.observedAt, freshnessNow) : 0
   const manualPreview = (() => {
     if (!manualReference) return undefined
     try {
@@ -580,27 +620,20 @@ export function MapView({
         setPendingMapPosition(undefined)
         onSelectMark(mark.id)
       })
-      const compactMap = map.getContainer().clientWidth <= 520
-      const labelOffset: [number, number] = mark.gateSide === 'S'
-        ? [-34, compactMap ? -24 : -14]
-        : mark.gateSide === 'P'
-          ? [34, compactMap ? -24 : 14]
-          : compactMap && mark.shortLabel === 'PIN'
-            ? [-30, 22]
-            : compactMap && mark.shortLabel === 'RC'
-              ? [30, 22]
-              : compactMap && mark.shortLabel === 'F'
-                ? [-30, 26]
-                : compactMap && mark.shortLabel === 'FIN'
-                  ? [30, 26]
-                  : compactMap
-                    ? [0, -14]
-                    : [0, 0]
-      return new maplibregl.Marker({ element, anchor: 'center', offset: labelOffset })
+      const line = document.createElement('i')
+      line.setAttribute('aria-hidden', 'true')
+      element.appendChild(line)
+      return new maplibregl.Marker({ element, anchor: 'center' })
         .setLngLat([...(mark.actual ?? mark.target)])
         .addTo(map)
     })
+    const arrange = () => arrangeLabels(map, markLabelRefs.current)
+    arrange()
+    map.on('moveend', arrange)
+    map.on('resize', arrange)
     return () => {
+      map.off('moveend', arrange)
+      map.off('resize', arrange)
       markLabelRefs.current.forEach((marker) => marker.remove())
       markLabelRefs.current = []
     }
@@ -646,8 +679,12 @@ export function MapView({
   }, [mapPlacementMode, mapReady, pendingMapPosition, selectedMark])
 
   useEffect(() => () => {
+    watchGeneration.current++
+    setTrackingRace(undefined)
+    setLocationError(undefined)
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current)
-  }, [])
+    watchRef.current = undefined
+  }, [raceId, canShareLocation])
 
   const openManualEditor = () => {
     if (!manualReference || !selectedMark) return
@@ -744,35 +781,46 @@ export function MapView({
   }
 
   const locate = () => {
-    if (!navigator.geolocation) {
-      setLocationError('この端末では位置情報を利用できません')
-      return
-    }
-    if (watchRef.current != null) {
-      navigator.geolocation.clearWatch(watchRef.current)
+    const generation = ++watchGeneration.current
+    const stop = (error?: string) => {
+      if (generation !== watchGeneration.current) return
+      watchGeneration.current++
+      if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current)
       watchRef.current = undefined
-      setTracking(false)
-      return
+      setTrackingRace(undefined)
+      setLocationError(error)
+      onUseCurrentLocation()
     }
-    firstTrackingFix.current = true
-    watchRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        const next: LngLat = [position.coords.longitude, position.coords.latitude]
-        setLocationError(undefined)
-        onUseCurrentLocation(next, {
-          speedKnots: position.coords.speed == null ? undefined : position.coords.speed * 1.943844,
-          courseDegrees: position.coords.heading == null || (position.coords.speed ?? 0) < 0.5 ? undefined : position.coords.heading,
-          accuracyMetres: position.coords.accuracy,
-        })
-        if (firstTrackingFix.current) {
-          firstTrackingFix.current = false
-          mapRef.current?.flyTo({ center: [...next], zoom: 15.5 })
-        }
-      },
-      () => setLocationError('位置情報を取得できません。端末の許可を確認してください'),
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 12_000 },
-    )
-    setTracking(true)
+    if (watchRef.current != null) return stop()
+    if (!navigator.geolocation) return stop('この端末では位置情報を利用できません')
+    let latest = -Infinity
+    let centered = false
+    setTrackingRace(raceId)
+    setLocationError(undefined)
+    try {
+      watchRef.current = navigator.geolocation.watchPosition(
+        (position) => {
+          if (watchGeneration.current !== generation || position.timestamp < latest) return
+          const fix = planningFix(position)
+          const error = fix ? fixError(fix) : '位置を確認できません'
+          if (fix) latest = fix.timestamp
+          setLocationError(error)
+          if (!fix || error) return onUseCurrentLocation()
+          onUseCurrentLocation(fix, {
+            speedKnots: position.coords.speed == null ? undefined : position.coords.speed * 1.943844,
+            courseDegrees: position.coords.heading == null || (position.coords.speed ?? 0) < 0.5 ? undefined : position.coords.heading,
+          })
+          if (!centered) {
+            centered = true
+            mapRef.current?.flyTo({ center: [...fix.position], zoom: 15.5 })
+          }
+        },
+        (error) => stop(error.code === 1 ? '位置情報が許可されていません' : '現在地を取得できません。もう一度測位してください'),
+        { enableHighAccuracy: true, maximumAge: 5_000, timeout: 12_000 },
+      )
+    } catch {
+      stop('位置情報の設定を確認してください')
+    }
   }
 
   return (
@@ -782,7 +830,7 @@ export function MapView({
         <div className="map-topbar__primary">
           <span className="eyebrow"><Radio size={13} /> {raceAreaName ?? 'レース海面'}・LIVE</span>
           <div className="map-course-heading">
-            <strong>{courseCode}・{courseName}</strong>
+            <strong>{courseCode}<span>・{courseName}</span></strong>
             {canChangeCourse
               ? <button type="button" onClick={onOpenCourseSettings}>コースを選ぶ <ChevronDown size={13} /></button>
               : <span>{locked ? '確定済み' : '閲覧中'}</span>}
@@ -792,13 +840,17 @@ export function MapView({
         <div className="map-environment">
           <div className="map-weather">
             <Wind size={17} />
-            <span>全体風 <strong>{formatTrueBearing(wind.directionDegrees)}</strong> / {formatWindSpeedDual(wind.speedKnots)}</span>
-            <span className={`freshness ${windAgeSeconds > 30 ? 'is-stale' : ''}`}>{windAgeSeconds > 30 ? '古い・' : ''}{freshnessLabel(windAgeSeconds)}</span>
+            {wind ? <>
+              <span>全体風 <strong>{formatTrueBearing(wind.directionDegrees)}</strong> / {formatWindSpeedDual(wind.speedKnots)}</span>
+              <span className={`freshness ${windAgeSeconds > 30 ? 'is-stale' : ''}`}>{windAgeSeconds > 30 ? '古い・' : ''}{freshnessLabel(windAgeSeconds)}</span>
+            </> : <span>全体風 未観測</span>}
           </div>
           <div className="map-weather map-current">
-            <span className="current-direction" style={{ transform: `rotate(${current.directionDegrees}deg)` }} aria-hidden="true">↑</span>
-            <span>潮流 <strong>{formatTrueBearing(current.directionDegrees)}</strong> → / {current.speedKnots.toFixed(1)} kt</span>
-            <span className={`freshness ${currentAgeSeconds > 30 ? 'is-stale' : ''}`}>{currentAgeSeconds > 30 ? '古い・' : ''}{freshnessLabel(currentAgeSeconds)}</span>
+            {current ? <>
+              <span className="current-direction" style={{ transform: `rotate(${current.directionDegrees}deg)` }} aria-hidden="true">↑</span>
+              <span>潮流 <strong>{formatTrueBearing(current.directionDegrees)}</strong> → / {current.speedKnots.toFixed(1)} kt</span>
+              <span className={`freshness ${currentAgeSeconds > 30 ? 'is-stale' : ''}`}>{currentAgeSeconds > 30 ? '古い・' : ''}{freshnessLabel(currentAgeSeconds)}</span>
+            </> : <span>潮流 未観測</span>}
           </div>
         </div>
       </div>
@@ -808,7 +860,7 @@ export function MapView({
           <Crosshair size={18} />
           <span>全体</span>
         </button>
-        <button type="button" className={`map-action map-action--primary ${tracking ? 'is-tracking' : ''}`} onClick={locate}>
+        <button type="button" className={`map-action map-action--primary ${tracking ? 'is-tracking' : ''}`} onClick={locate} disabled={!canShareLocation} title={canShareLocation ? undefined : '位置共有には運営艇の割り当てが必要です'}>
           <LocateFixed size={18} />
           <span>{tracking ? '共有停止' : '位置共有'}</span>
         </button>
@@ -837,7 +889,7 @@ export function MapView({
         </span>
       </div>
 
-      <div className="map-mark-strip" aria-label="マーク一覧">
+      <div key={raceId} className="map-mark-strip" aria-label="マーク一覧">
         {marks.map((mark) => (
           <button
             type="button"
@@ -864,17 +916,18 @@ export function MapView({
           <div className="selected-mark__icon"><MapPin size={19} /></div>
           <div className="selected-mark__body">
             <span className="eyebrow">{selectedMark.label}</span>
+            {reference && <b className="planned-leg">{plannedLegLabel(reference, selectedMark.target)}</b>}
             {selfBoat ? <>
               <strong>{formatDistance(selectedDistance ?? 0)}</strong>
               <small className="selected-mark__navigation">
-                目標方位 {formatTrueBearing(selectedBearing ?? 0)}・{formatEta(selectedEta)}
+                自艇から {formatTrueBearing(selectedBearing ?? 0)}・{formatEta(selectedEta)}
               </small>
               <small className="selected-mark__navigation">
                 {selfBoat.courseDegrees === undefined ? 'COG —（低速または取得不可）' : `COG ${formatTrueBearing(selfBoat.courseDegrees)}・方位差 ${headingDifference === undefined || Math.abs(headingDifference) < 1 ? '0°' : `${headingDifference > 0 ? '右' : '左'}${Math.round(Math.abs(headingDifference))}°`}`}
                 {selectedMark.actual && `・計画差 ${Math.round(distanceMetres(selectedMark.target, selectedMark.actual))}m`}
               </small>
-            </> : <small className="selected-mark__navigation">運営ボート位置未取得・時刻記録は利用可能</small>}
-            {selectedMarkPosition && <small className="selected-mark__coordinate">{formatPositionDecimalMinutes(selectedMarkPosition)}・WGS 84</small>}
+            </> : <small className="selected-mark__navigation">{tracking ? '有効な現在地なし・再測位待ち' : '現在地未取得・GPS数値の手入力可'}</small>}
+            {selectedMarkPosition && <small className="selected-mark__coordinate">{selectedMark.actual ? '投下' : '計画'} {formatPositionDecimalMinutes(selectedMarkPosition)}・WGS 84</small>}
             {verificationDifference !== undefined && <small className="mark-verification-status"><BadgeCheck size={12} /> 別位置観測との差 {verificationDifference.toFixed(1)}m</small>}
             {selectedMark.recoveryPosition && <small className="mark-recovery-status"><Anchor size={12} /> 回収地点 {formatPositionDecimalMinutes(selectedMark.recoveryPosition)}</small>}
             {selectedGate && <small className="gate-metrics">{selectedGate.actual ? '実測' : '計画'}ゲート 幅 {Math.round(distanceMetres(selectedGate.positions[0], selectedGate.positions[1]))}m・方位 {formatTrueBearing(bearingDegrees(selectedGate.positions[0], selectedGate.positions[1]))}・中央 {formatPositionDecimalMinutes(selectedGate.center)}</small>}

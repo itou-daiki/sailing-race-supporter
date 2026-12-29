@@ -45,7 +45,7 @@ export function RaceTabs({ races, activeRaceId, serverOffsetMs, messages, revisi
             key={race.id}
           >
             <span>{race.number}</span>
-            <small>{race.className}{race.raceAreaName ? `・${race.raceAreaName}` : ''}</small>
+            <small>{race.className}{race.raceAreaName && <i>・{race.raceAreaName}</i>}</small>
             <em>{correctionDraft ? '管理者修正中' : `${overview.shortLabel}${race.status === 'finalized' && (race.finalizedRevision ?? 1) > 1 ? ` v${race.finalizedRevision}` : ''}`}</em>
             {race.status === 'finalized' && <LockKeyhole size={11} />}
             {urgent && <ShieldAlert className="race-tab__urgent" size={12} />}

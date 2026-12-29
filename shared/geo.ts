@@ -1,3 +1,6 @@
+import { METRES_PER_NAUTICAL_MILE } from './finishDistance.js'
+import { formatTrueBearing } from './trueBearing.js'
+
 const EARTH_RADIUS_METRES = 6_371_000
 
 function radians(degrees: number): number {
@@ -32,6 +35,14 @@ export function trueBearingDegrees(
   const x = Math.cos(fromLatitude) * Math.sin(toLatitude) -
     Math.sin(fromLatitude) * Math.cos(toLatitude) * Math.cos(longitudeDifference)
   return (degrees(Math.atan2(y, x)) + 360) % 360
+}
+
+// Always compare two points from the same plan, independent of boat GPS and actual drops.
+export function plannedLegLabel(reference: readonly [number, number], target: readonly [number, number]): string {
+  const metres = geodesicDistanceMetres(reference, target)
+  if (metres < 0.5) return '計画RCと同位置（0 m）'
+  const bearing = formatTrueBearing(trueBearingDegrees(reference, target), { padInteger: 3 })
+  return `計画RCから ${bearing}・${Math.round(metres)} m（${(metres / METRES_PER_NAUTICAL_MILE).toFixed(3)} NM）`
 }
 
 export function geodesicMidpoint(

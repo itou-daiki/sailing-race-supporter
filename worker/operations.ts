@@ -5,7 +5,7 @@ import { verifyOfficialAudioDeviceExecution } from './audioDevices.js'
 import { signalDefinition, signalFlagDescription } from '../src/signals.js'
 import type { RaceSignalAction } from '../src/domain.js'
 import { canManuallyRescheduleRace, shiftIncompleteTaskDueTimes } from '../shared/schedule.js'
-import { geodesicDistanceMetres } from '../shared/geo.js'
+import { geodesicDistanceMetres, plannedLegLabel } from '../shared/geo.js'
 import { canRecordOverallWind, isRaceOfficerRole, operationRoleLabel, roleCan } from '../shared/roles.js'
 
 export interface RealtimeOperation {
@@ -281,17 +281,20 @@ async function markForRace(
   raceId: string,
   markId: string,
   allowUnscopedVerification = false,
-): Promise<{ markId: string; nodeId: string; label: string; target: readonly [number, number] }> {
+): Promise<{ reference?: readonly [number, number]; courseRevision: number; markId: string; nodeId: string; label: string; target: readonly [number, number] }> {
   const mark = await env.DB.prepare(
-    `SELECT m.id AS mark_id, m.label, cn.id AS node_id, cn.target_lng, cn.target_lat
+    `SELECT m.id AS mark_id, cn.label, cn.id AS node_id, cn.target_lng, cn.target_lat, cr.revision,
+            rc.target_lng AS rc_lng, rc.target_lat AS rc_lat
      FROM marks m
      JOIN course_nodes cn ON cn.mark_id = m.id
      JOIN course_revisions cr ON cr.id = cn.course_revision_id
+     LEFT JOIN course_nodes rc ON rc.course_revision_id = cr.id AND rc.label = 'シグナルボート'
      WHERE m.id = ? AND m.regatta_id = ? AND cr.race_id = ?
        AND cr.revision = (SELECT MAX(latest.revision) FROM course_revisions latest WHERE latest.race_id = cr.race_id)
      LIMIT 1`,
   ).bind(markId, access.eventId, raceId).first<{
-    mark_id: string; node_id: string; label: string; target_lng: number; target_lat: number
+    rc_lng: number | null; rc_lat: number | null
+    revision: number; mark_id: string; node_id: string; label: string; target_lng: number; target_lat: number
   }>()
   if (!mark) throw new Response('Mark is not part of the active course', { status: 404 })
 
@@ -302,7 +305,11 @@ async function markForRace(
     ).bind(access.memberId, markId).first<{ allowed: number }>()
     if (!scoped) throw new Response('Mark assignment required', { status: 403 })
   }
-  return { markId: mark.mark_id, nodeId: mark.node_id, label: mark.label, target: [mark.target_lng, mark.target_lat] }
+  return {
+    courseRevision: mark.revision, markId: mark.mark_id, nodeId: mark.node_id, label: mark.label,
+    reference: mark.rc_lng != null && mark.rc_lat != null ? [mark.rc_lng, mark.rc_lat] : undefined,
+    target: [mark.target_lng, mark.target_lat],
+  }
 }
 
 async function persistMark(env: AppEnv, access: EventAccess, operation: RealtimeOperation): Promise<Record<string, unknown>> {
@@ -317,6 +324,11 @@ async function persistMark(env: AppEnv, access: EventAccess, operation: Realtime
   const markId = stringValue(payload.markId, 'markId')
   const requestedStatus = String(payload.status ?? 'deployed')
   const mark = await markForRace(env, access, raceId, markId, requestedStatus === 'confirmed')
+  // Legacy queues did not record a revision. After a revision change their
+  // coordinates cannot safely be attributed to the active plan.
+  if (payload.courseRevision == null ? mark.courseRevision > 1 : payload.courseRevision !== mark.courseRevision) {
+    throw new Response('Course has changed since placement', { status: 409 })
+  }
   const coordinates = position(payload.actual)
   const memberId = await requireMemberId(env, access)
   const committeeBoatId = typeof payload.committeeBoatId === 'string' ? payload.committeeBoatId : null
@@ -352,9 +364,14 @@ async function persistMark(env: AppEnv, access: EventAccess, operation: Realtime
     }
   }
   const sequence = await env.DB.prepare(
-    'SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence FROM mark_events WHERE race_id = ?',
-  ).bind(raceId).first<{ sequence: number }>()
+    `SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence,
+            MAX(CASE WHEN mark_id = ? THEN client_time END) AS last_recorded
+     FROM mark_events WHERE race_id = ?`,
+  ).bind(markId, raceId).first<{ sequence: number; last_recorded: string | null }>()
   const clientTime = isoTime(payload.recordedAt ?? operation.clientTime, new Date().toISOString())
+  if (sequence?.last_recorded && Date.parse(clientTime) < Date.parse(sequence.last_recorded)) {
+    throw new Response('Newer mark position already recorded', { status: 409 })
+  }
   const serverTime = new Date().toISOString()
   const accuracyMetres = optionalNumber(payload.accuracyMetres, 'accuracyMetres', 0, 10_000)
   const positionSource = payload.positionSource === 'handheld-gps-manual' ? 'handheld-gps-manual' : 'device-geolocation'
@@ -389,6 +406,11 @@ async function persistMark(env: AppEnv, access: EventAccess, operation: Realtime
     serverTime,
     sequence?.sequence ?? 1,
     JSON.stringify({
+      courseRevision: mark.courseRevision,
+      courseLabel: mark.label,
+      reference: mark.reference,
+      target: mark.target,
+      plannedLeg: mark.reference ? plannedLegLabel(mark.reference, mark.target) : undefined,
       source: positionSource,
       coordinateEntryMode,
       coordinateDatum,
@@ -403,6 +425,7 @@ async function persistMark(env: AppEnv, access: EventAccess, operation: Realtime
   ).run()
   return {
     markId,
+    courseRevision: mark.courseRevision,
     actual: coordinates,
     status: eventType === 'dropped' || eventType === 'moved' ? 'deployed' : eventType,
     recordedAt: clientTime,
@@ -1013,6 +1036,12 @@ async function persistSignal(env: AppEnv, access: EventAccess, operation: Realti
   const definition = signalDefinition(action)
   const visualExecutedAt = isoTime(payload.visualExecutedAt ?? payload.executedAt ?? operation.clientTime, new Date().toISOString())
   const executedAt = visualExecutedAt
+  const latest = await env.DB.prepare(
+    'SELECT executed_at FROM signal_events WHERE race_id = ? ORDER BY executed_at DESC, rowid DESC LIMIT 1',
+  ).bind(raceId).first<{ executed_at: string }>()
+  if (latest && Date.parse(executedAt) < Date.parse(latest.executed_at)) {
+    throw new Response('Newer race signal already recorded', { status: 409 })
+  }
   const scheduledAt = typeof payload.scheduledAt === 'string' ? isoTime(payload.scheduledAt, visualExecutedAt) : null
   const warningAt = typeof payload.warningAt === 'string' ? isoTime(payload.warningAt, executedAt) : null
   if (['resume', 'general-recall-clear', 'abandon-clear'].includes(action) && !warningAt) {

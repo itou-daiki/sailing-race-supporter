@@ -953,9 +953,13 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
     const races = await env.DB.prepare(
       `SELECT race.id, race.race_area_id, race.race_number, race.class_name, race.course_code,
               race.status, race.warning_at, race.target_minutes, race.finalized_revision, race.finalized_at,
-              (SELECT revision.gate_config_json FROM course_revisions revision
-               WHERE revision.race_id = race.id ORDER BY revision.revision DESC LIMIT 1) AS course_config_json
-       FROM races race WHERE race.regatta_id = ? ORDER BY race.race_order`,
+              cr.gate_config_json AS course_config_json, cr.revision AS course_revision,
+              cr.wind_direction AS course_wind_direction, cr.wind_speed AS course_wind_speed
+       FROM races race
+       LEFT JOIN course_revisions cr ON cr.id = (
+         SELECT id FROM course_revisions WHERE race_id = race.id ORDER BY revision DESC LIMIT 1
+       )
+       WHERE race.regatta_id = ? ORDER BY race.race_order`,
     ).bind(regatta.id).all()
 
     const signalEvents = await env.DB.prepare(
@@ -1056,7 +1060,6 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
               observation.source, observation.confidence
        FROM wind_observations observation
        WHERE observation.regatta_id = ?
-         AND (observation.mark_id IS NOT NULL OR observation.committee_boat_id IS NOT NULL)
          AND observation.id = (
            SELECT latest.id FROM wind_observations latest
            WHERE latest.regatta_id = observation.regatta_id
@@ -1064,7 +1067,7 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
              AND (
                (observation.mark_id IS NOT NULL AND latest.mark_id = observation.mark_id)
                OR (observation.mark_id IS NULL AND latest.mark_id IS NULL
-                   AND latest.committee_boat_id = observation.committee_boat_id)
+                   AND latest.committee_boat_id IS observation.committee_boat_id)
              )
            ORDER BY latest.observed_at DESC, latest.id DESC LIMIT 1
          )
@@ -1076,11 +1079,16 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
         : { ...observation, lng: null, lat: null }
     ))
 
-    const current = await env.DB.prepare(
-      `SELECT direction_degrees, speed_knots, lng, lat, observed_at, source, confidence
-       FROM current_observations WHERE regatta_id = ?
-       ORDER BY observed_at DESC LIMIT 1`,
-    ).bind(regatta.id).first()
+    const currents = await env.DB.prepare(
+      `SELECT race_id, direction_degrees, speed_knots, observed_at, source, confidence
+       FROM current_observations observation WHERE regatta_id = ?
+         AND id = (
+           SELECT latest.id FROM current_observations latest
+           WHERE latest.regatta_id = observation.regatta_id AND latest.race_id IS observation.race_id
+           ORDER BY latest.observed_at DESC, latest.rowid DESC LIMIT 1
+         )
+       ORDER BY observed_at DESC`,
+    ).bind(regatta.id).all()
 
     const messages = await env.DB.prepare(
       `SELECT msg.id, msg.race_id, msg.channel_key, msg.priority, msg.body, msg.sent_at,
@@ -1165,6 +1173,11 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
       'SELECT id, label, mark_type, race_area_id FROM marks WHERE regatta_id = ? ORDER BY label',
     ).bind(regatta.id).all()
 
+    const ownScopes = await env.DB.prepare(
+      `SELECT race_area_id, committee_boat_id, mark_id FROM event_member_scopes
+       WHERE event_member_id = ? ORDER BY created_at DESC, id DESC`,
+    ).bind(access.memberId).all()
+
     const availableMembers = await env.DB.prepare(
       `SELECT member.id, member.display_name, member.role, member.assignment,
               (SELECT scope.race_area_id FROM event_member_scopes scope
@@ -1220,7 +1233,8 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
       boats: visibleBoats,
       wind,
       winds: visibleWinds,
-      current,
+      current: currents.results[0] ?? null,
+      currents: currents.results,
       messages: messages.results,
       tasks: tasks.results,
       leadingPassages: leadingPassages.results,
@@ -1228,6 +1242,7 @@ async function loadEventBootstrap(env: AppEnv, eventId: string, access: EventAcc
       memberCount: memberCount?.count ?? 0,
       availableMarks: availableMarks.results,
       availableMembers: availableMembers.results,
+      ownScopes: ownScopes.results,
       raceCorrections: raceCorrections.results,
       activeRevisionDrafts: activeRevisionDrafts.results,
     })

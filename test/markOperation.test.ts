@@ -18,7 +18,8 @@ describe('mark drop persistence', () => {
             if (sql.includes('SELECT id FROM races')) return { id: 'race-1' }
             if (sql.includes('SELECT status FROM races')) return { status: 'setup' }
             if (sql.includes('SELECT m.id AS mark_id')) {
-              return { mark_id: 'mark-1', node_id: 'node-1', label: '1マーク', target_lng: 139.4661, target_lat: 35.2948 }
+              return { mark_id: 'mark-1', node_id: 'node-1', label: '1マーク', target_lng: 139.4661, target_lat: 35.2948,
+                revision: 2, rc_lng: 139.4661, rc_lat: 35.2848 }
             }
             if (sql.includes('FROM committee_boats')) return { id: 'boat-1', name: 'マークボートA', call_sign: '1マーク' }
             if (sql.includes('SELECT id FROM event_members')) return { id: 'member-1' }
@@ -46,13 +47,17 @@ describe('mark drop persistence', () => {
       raceId: 'race-1',
       clientTime: '2026-07-18T01:00:00.000Z',
       payload: {
-        markId: 'mark-1', actual: [139.46638, 35.29455], status: 'deployed',
+        markId: 'mark-1', courseRevision: 2, actual: [139.46638, 35.29455], status: 'deployed',
         committeeBoatId: 'boat-1', accuracyMetres: 3.2, recordedAt: '2026-07-18T01:00:00.000Z',
         positionSource: 'handheld-gps-manual', coordinateEntryMode: 'dmm-tail-4', coordinateDatum: 'WGS84',
         note: 'Garmin表示から転記',
       },
     }) as { accuracyMetres: number; targetDifferenceMetres: number; positionSource: string; coordinateEntryMode: string; coordinateDatum: string }
 
+    await expect(persistRealtimeOperation(env, access, {
+      id: 'unknown-version', type: 'mark', raceId: 'race-1', clientTime: '2026-07-18T01:00:01.000Z',
+      payload: { markId: 'mark-1', actual: [139.46638, 35.29455], status: 'deployed' },
+    })).rejects.toMatchObject({ status: 409 })
     expect(result.accuracyMetres).toBe(3.2)
     expect(result.targetDifferenceMetres).toBeCloseTo(37.7, 0)
     expect(result).toMatchObject({ positionSource: 'handheld-gps-manual', coordinateEntryMode: 'dmm-tail-4', coordinateDatum: 'WGS84' })
@@ -61,6 +66,8 @@ describe('mark drop persistence', () => {
     expect(JSON.parse(insert?.values[12] as string)).toMatchObject({
       source: 'handheld-gps-manual', coordinateEntryMode: 'dmm-tail-4', coordinateDatum: 'WGS84', note: 'Garmin表示から転記',
       originalStatus: 'deployed', targetDifferenceMetres: result.targetDifferenceMetres,
+      courseRevision: 2, courseLabel: '1マーク', plannedLeg: '計画RCから 000°T・1112 m（0.600 NM）',
+      reference: [139.4661, 35.2848], target: [139.4661, 35.2948],
     })
   })
 

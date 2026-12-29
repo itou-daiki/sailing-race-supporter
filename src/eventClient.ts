@@ -1,3 +1,5 @@
+import type { AssignmentScope } from './raceAssignment'
+import { shortCourseMarkLabel } from './courseMarkLabels'
 import type {
   CommitteeBoat,
   CourseMark,
@@ -53,10 +55,12 @@ export interface EventBootstrap {
   wind?: WindObservation
   winds: WindObservation[]
   current?: CurrentObservation
+  currents: CurrentObservation[]
   revisionDrafts: PostFinalizationRevisionDraft[]
 }
 
 export interface EventResources {
+  ownScopes?: AssignmentScope[]
   areas: Array<{ id: string; name: string; centerLng?: number; centerLat?: number }>
   boats: Array<{ id: string; name: string; assignment: string; role: string }>
   marks: Array<{ id: string; label: string; raceAreaId?: string }>
@@ -215,6 +219,7 @@ export interface BootstrapResponse {
   access: EventAccessSummary
   regatta: { id: string; slug: string; name: string; starts_on: string; ends_on: string; status: string; operation_mode: OperationMode }
   races: Array<{
+    course_revision?: number; course_wind_direction?: number; course_wind_speed?: number
     id: string; race_area_id: string; race_number: string; class_name: SailingClass; course_code: string
     status: RaceDefinition['status']; warning_at: string; target_minutes: number
     finalized_revision: number | null; finalized_at: string | null; course_config_json: string | null
@@ -249,7 +254,9 @@ export interface BootstrapResponse {
     direction_degrees: number; speed_knots: number; gust_knots: number | null; lng: number | null; lat: number | null
     observed_at: string; source: string; confidence: WindObservation['confidence']
   }>
+  currents?: Array<NonNullable<BootstrapResponse['current']>>
   current: {
+    race_id?: string | null
     direction_degrees: number; speed_knots: number; lng: number | null; lat: number | null
     observed_at: string; source: string; confidence: CurrentObservation['confidence']
   } | null
@@ -293,10 +300,23 @@ export interface BootstrapResponse {
     updated_at: string
   }>
   availableMarks: Array<{ id: string; label: string; mark_type: string; race_area_id: string }>
+  ownScopes?: Array<{ race_area_id: string | null; committee_boat_id: string | null; mark_id: string | null }>
   availableMembers: Array<{
     id: string; display_name: string; role: string; assignment: string
     race_area_id: string | null; committee_boat_id: string | null; mark_id: string | null
   }>
+}
+
+function mapCurrent(row: NonNullable<BootstrapResponse['current']>): CurrentObservation {
+  return {
+    raceId: row.race_id ?? undefined,
+    directionDegrees: row.direction_degrees,
+    speedKnots: row.speed_knots,
+    observedAt: row.observed_at,
+    source: row.source,
+    confidence: row.confidence,
+    position: row.lng != null && row.lat != null ? [row.lng, row.lat] : undefined,
+  }
 }
 
 export class EventApiError extends Error {
@@ -317,18 +337,6 @@ async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await response.json() as T & { error?: string; code?: string }
   if (!response.ok) throw new EventApiError(body.error ?? `大会APIエラー (${response.status})`, body.code)
   return body
-}
-
-function shortLabel(label: string): string {
-  if (label.includes('スタート・ピン')) return 'PIN'
-  if (label.includes('シグナル')) return 'RC'
-  return label
-    .replace('オフセット ', '')
-    .replace('下ゲート ', '')
-    .replace('中ゲート ', '')
-    .replace('上ゲート ', '')
-    .replace('マーク', '')
-    .trim()
 }
 
 function formatClock(iso: string): string {
@@ -382,7 +390,7 @@ export function bootstrapMarks(response: MarkBootstrapSource, raceId: string): C
       return {
         id: node.mark_id as string,
         label: node.label,
-        shortLabel: shortLabel(node.label),
+        shortLabel: shortCourseMarkLabel(node.label),
         target: [node.target_lng, node.target_lat],
         actual: hasActual ? [placement.lng as number, placement.lat as number] : undefined,
         verificationPosition: hasVerification ? [verification.lng as number, verification.lat as number] : undefined,
@@ -390,7 +398,7 @@ export function bootstrapMarks(response: MarkBootstrapSource, raceId: string): C
           ? [event.lng, event.lat]
           : undefined,
         status,
-        lastUpdatedAt: event?.server_time ?? event?.client_time,
+        lastUpdatedAt: event?.client_time ?? event?.server_time,
         assignedBoatId: placement?.committee_boat_id ?? undefined,
         isGate: node.node_type === 'gate',
         gateSide: node.label.endsWith('S') ? 'S' : node.label.endsWith('P') ? 'P' : undefined,
@@ -489,7 +497,6 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
     `/api/events/${encodeURIComponent(eventReference)}/bootstrap`,
     { method: 'GET', headers: {} },
   )
-  const center = response.raceAreas?.find((area) => area.center_lng != null && area.center_lat != null)
   return {
     event: {
       id: response.regatta.id,
@@ -552,6 +559,9 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
         raceAreaId: race.race_area_id,
         raceAreaName: response.raceAreas.find((area) => area.id === race.race_area_id)?.name,
         number: race.race_number,
+        courseRevision: race.course_revision ?? undefined,
+        courseWindDirection: race.course_wind_direction ?? undefined,
+        courseWindSpeed: race.course_wind_speed ?? undefined,
         className: race.class_name,
         courseCode: corrections.courseCode ?? race.course_code,
         finishLineMode: courseConfig.finishLineMode === 'shared-rc' ? 'shared-rc' : 'separate',
@@ -571,26 +581,20 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
       }
     }),
     boats: response.boats
-      .filter((boat) => {
-        const isSelf = response.access.assignment === boat.call_sign || response.access.assignment === boat.name
-        return boat.lng != null && boat.lat != null || Boolean(isSelf && center)
-      })
+      .filter((boat) => boat.lng != null && boat.lat != null)
       .map((boat) => {
         const isSelf = response.access.assignment === boat.call_sign || response.access.assignment === boat.name
-        const hasPosition = boat.lng != null && boat.lat != null
         return {
           id: boat.id,
           name: boat.name,
           assignment: isSelf ? `${boat.call_sign ?? boat.name}（自分）` : boat.call_sign ?? boat.role,
-          position: hasPosition
-            ? [boat.lng as number, boat.lat as number]
-            : [center?.center_lng as number, center?.center_lat as number],
+          position: [boat.lng as number, boat.lat as number],
           speedKnots: boat.speed_knots ?? 0,
           courseDegrees: boat.course_degrees ?? undefined,
           accuracyMetres: boat.accuracy_metres ?? undefined,
           freshnessSeconds: boat.sampled_at ? Math.max(0, (Date.now() - Date.parse(boat.sampled_at)) / 1_000) : 9_999,
           isSelf,
-          status: hasPosition && boat.status === 'active' ? 'stationed' : 'offline',
+          status: boat.status === 'active' ? 'stationed' : 'offline',
         }
       }),
     messages: response.messages.map((message) => ({
@@ -651,6 +655,11 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
         .filter((node) => node.mark_id)
         .map((node) => [node.mark_id as string, { id: node.mark_id as string, label: node.label, mark_type: node.mark_type ?? 'rounding', race_area_id: undefined }])).values()])
         .map((mark) => ({ id: mark.id, label: mark.label, raceAreaId: mark.race_area_id })),
+      ownScopes: response.ownScopes?.map((scope) => ({
+        raceAreaId: scope.race_area_id ?? undefined,
+        committeeBoatId: scope.committee_boat_id ?? undefined,
+        markId: scope.mark_id ?? undefined,
+      })),
       members: (response.availableMembers ?? []).map((member) => ({
         id: member.id,
         displayName: member.display_name,
@@ -689,16 +698,8 @@ export async function loadEventBootstrap(eventReference: string): Promise<EventB
       committeeBoatId: wind.committee_boat_id ?? undefined,
       markId: wind.mark_id ?? undefined,
     })),
-    current: response.current ? {
-      directionDegrees: response.current.direction_degrees,
-      speedKnots: response.current.speed_knots,
-      observedAt: response.current.observed_at,
-      source: response.current.source,
-      confidence: response.current.confidence,
-      position: response.current.lng != null && response.current.lat != null
-        ? [response.current.lng, response.current.lat]
-        : undefined,
-    } : undefined,
+    current: response.current ? mapCurrent(response.current) : undefined,
+    currents: (response.currents ?? (response.current ? [response.current] : [])).map(mapCurrent),
     revisionDrafts: (response.activeRevisionDrafts ?? []).flatMap((draft) => {
       try {
         return [{

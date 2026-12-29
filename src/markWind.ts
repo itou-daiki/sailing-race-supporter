@@ -1,5 +1,23 @@
 import { distanceMetres } from './course'
-import type { CourseMark, WindObservation } from './domain'
+import type { CourseMark, CurrentObservation, WindObservation } from './domain'
+
+// A late packet must not replace a newer observation, even after reconnect.
+export function mergeObservations<T extends WindObservation | CurrentObservation>(observations: readonly T[]): T[] {
+  const latest = new Map<string, T>()
+  for (const reading of observations) {
+    const station = 'markId' in reading && reading.markId
+      ? ['mark', reading.markId]
+      : ['committeeBoatId' in reading ? reading.committeeBoatId : null]
+    const key = JSON.stringify([reading.raceId, ...station])
+    const previous = latest.get(key)
+    if (!previous || Date.parse(reading.observedAt) > Date.parse(previous.observedAt)) latest.set(key, reading)
+  }
+  return [...latest.values()].sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))
+}
+
+export function raceWind(readings: readonly WindObservation[], raceId: string) {
+  return readings.find((reading) => reading.raceId === raceId && !reading.markId)
+}
 
 export interface MarkWindReading {
   observation: WindObservation

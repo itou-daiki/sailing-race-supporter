@@ -1,3 +1,6 @@
+import { raceAssignment } from './raceAssignment'
+import { fixError, useFixClock, type PlanningFix } from './planningGps'
+import { useRaceField } from './useRaceField'
 import { deviceStorage } from './deviceStorage'
 import {
   AlertTriangle,
@@ -23,7 +26,6 @@ import { bearingDegrees, destinationPoint, distanceMetres, generateCoursePlan, m
 import {
   CLASS_PROFILES,
   DEMO_BOATS,
-  DEMO_MARK_WINDS,
   DEMO_MESSAGES,
   DEMO_RACES,
   DEMO_TASKS,
@@ -86,7 +88,7 @@ import { normalizeBoatMotion } from './boatMotion'
 import type { CoordinateEntryMode } from './coordinateEntry'
 import { formatTrueBearing } from '../shared/trueBearing'
 import { coursePresetForClass, normalizeCoursePresetCode, type CoursePresetCode } from '../shared/coursePresets'
-import { assignWindReadingsToMarks, formatWindSpeedDual } from './markWind'
+import { assignWindReadingsToMarks, formatWindSpeedDual, mergeObservations, raceWind } from './markWind'
 import { canRecordOverallWind, isRaceOfficerRole, operationRoleLabel, roleCan } from '../shared/roles'
 import type { OperationMode } from '../shared/operationModes'
 import { deriveOperationalGuidance } from './operationalGuidance'
@@ -136,9 +138,9 @@ interface CachedAppState {
   leadingPassages: Record<string, LeadingPassageVisit>
   finishes: Record<string, FinishRecord>
   memberCount: number
-  wind?: WindObservation
   winds?: readonly WindObservation[]
-  current?: CurrentObservation
+  currents?: readonly CurrentObservation[]
+  userId: string
 }
 
 const AuthPanel = lazy(() => import('./components/AuthPanel').then((module) => ({ default: module.AuthPanel })))
@@ -251,16 +253,39 @@ function messageTargetLabel(value: string, raceNumber: string, resources: EventR
   return raceNumber
 }
 
+function applySignal(races: readonly RaceDefinition[], raceId: string, signal: RaceSignalEvent): readonly RaceDefinition[] {
+  const startsSequence = ['warning', 'preparatory', 'one-minute', 'resume', 'general-recall-clear', 'abandon-clear'].includes(signal.action)
+  const startsRace = ['start', 'individual-recall', 'individual-recall-clear', 'shorten', 'course-change', 'mark-missing'].includes(signal.action)
+  const returnsToSetup = ['postpone', 'postpone-h', 'postpone-a', 'general-recall', 'abandon', 'abandon-h', 'abandon-a'].includes(signal.action)
+  return races.map((race) => {
+    if (race.id !== raceId || race.status === 'finalized') return race
+    if (race.latestSignal && Date.parse(race.latestSignal.executedAt) > Date.parse(signal.executedAt)) return race
+    return {
+      ...race,
+      warningAt: signal.warningAt ?? race.warningAt,
+      latestSignal: signal,
+      status: startsSequence ? 'start-sequence' : startsRace ? 'racing' : returnsToSetup ? 'setup' : race.status,
+    }
+  })
+}
+
 export default function App() {
   const [eventId] = useState(eventSlugFromLocation)
   const [eventRoute] = useState(hasEventLocation)
   const [eventDatabaseId, setEventDatabaseId] = useState<string>()
-  const [eventName, setEventName] = useState('2026 別府湾サマーレガッタ')
+  const [eventName, setEventName] = useState('')
   const [operationMode, setOperationMode] = useState<OperationMode>('team')
   const [memberId, setMemberId] = useState(localMemberId)
-  const [activeRaceId, setActiveRaceId] = useState(DEMO_RACES[0].id)
+  const [loadedUser, setLoadedUser] = useState<string>()
+  const [loadFailure, setLoadFailure] = useState<string>()
+  const [cachedRace, setCachedRace] = useState<{ name: string; race: RaceDefinition; savedAt: string }>()
+  const raceKey = `srs-active-race:${eventId}`
+  const [activeRaceId, setActiveRaceId] = useState(() => deviceStorage.getItem(raceKey) ?? DEMO_RACES[0].id)
   const [races, setRaces] = useState<readonly RaceDefinition[]>(DEMO_RACES)
-  const [boats, setBoats] = useState<readonly CommitteeBoat[]>(DEMO_BOATS)
+  const activeRace = races.find((race) => race.id === activeRaceId) ?? races[0]
+  const [reportedBoats, setBoats] = useState<readonly CommitteeBoat[]>(DEMO_BOATS)
+  const [deviceReading, setDeviceReading] = useState<{ raceId: string; fix: PlanningFix; boat: CommitteeBoat }>()
+  const fixClock = useFixClock(Boolean(deviceReading && deviceReading.raceId === activeRace.id))
   const [selectedMarkId, setSelectedMarkId] = useState<string>()
   const [messages, setMessages] = useState<readonly OperationalMessage[]>(DEMO_MESSAGES)
   const [tasks, setTasks] = useState<readonly OperationalTask[]>(DEMO_TASKS)
@@ -306,11 +331,19 @@ export default function App() {
   const [courseAdvisorExpanded, setCourseAdvisorExpanded] = useState(false)
   const [selectedClassOverrides, setSelectedClassOverrides] = useState<Partial<Record<string, SailingClass>>>({})
   const [participantCountOverrides, setParticipantCountOverrides] = useState<Partial<Record<string, number>>>({})
-  const [courseWindSpeed, setCourseWindSpeed] = useState(INITIAL_WIND.speedKnots)
-  const [courseWindDirection, setCourseWindDirection] = useState(INITIAL_WIND.directionDegrees)
-  const [windDetails, setWindDetails] = useState<WindObservation>(INITIAL_WIND)
-  const [markWinds, setMarkWinds] = useState<readonly WindObservation[]>(DEMO_MARK_WINDS)
-  const [seaCurrent, setSeaCurrent] = useState<CurrentObservation>(INITIAL_CURRENT)
+  const [windReadings, setWindReadings] = useState<readonly WindObservation[]>([])
+  const [currents, setCurrents] = useState<readonly CurrentObservation[]>([])
+  const windDetails = raceWind(windReadings, activeRace.id)
+  const markWinds = useMemo(() => windReadings.filter((reading) => reading.raceId === activeRace.id
+    && (reading.markId || reading.committeeBoatId)), [windReadings, activeRace.id])
+  const measuredCurrent = currents.find((reading) => reading.raceId === activeRace.id)
+  const planKey = `${activeRace.id}:${activeRace.courseRevision ?? 0}`
+  const [courseWindSpeed, setCourseWindSpeed] = useRaceField(planKey,
+    activeRace.courseWindSpeed ?? windDetails?.speedKnots ?? INITIAL_WIND.speedKnots)
+  const [courseWindDirection, setCourseWindDirection] = useRaceField(planKey,
+    activeRace.courseWindDirection ?? windDetails?.directionDegrees ?? INITIAL_WIND.directionDegrees)
+  const [seaCurrent, setSeaCurrent] = useRaceField<CurrentObservation>(activeRace.id,
+    measuredCurrent ?? { ...INITIAL_CURRENT, directionDegrees: 0, speedKnots: 0, source: '', observedAt: '' })
   const [courseTemplate, setCourseTemplate] = useState<CourseTemplate>('O2')
   const [lowerGate, setLowerGate] = useState(true)
   const [finishLineMode, setFinishLineMode] = useState<'separate' | 'shared-rc'>('separate')
@@ -327,14 +360,14 @@ export default function App() {
   const [scheduleWarningDrafts, setScheduleWarningDrafts] = useState<Record<string, string>>(() => ({
     [DEMO_RACES[0].id]: dateTimeLocalValue(DEMO_RACES[0].warningAt),
   }))
-  const [scheduleReason, setScheduleReason] = useState('大会運営計画の更新')
+  const [scheduleReason, setScheduleReason] = useRaceField(activeRace.id, '大会運営計画の更新')
   const [scheduleWorking, setScheduleWorking] = useState(false)
   const [scheduleError, setScheduleError] = useState<string>()
-  const [preparatoryFlag, setPreparatoryFlag] = useState('P旗')
-  const [messageDraft, setMessageDraft] = useState('')
-  const [messagePriority, setMessagePriority] = useState<OperationalMessage['priority']>('normal')
+  const [preparatoryFlag, setPreparatoryFlag] = useRaceField(activeRace.id, 'P旗')
+  const [messageDraft, setMessageDraft] = useRaceField(activeRace.id, '')
+  const [messagePriority, setMessagePriority] = useRaceField<OperationalMessage['priority']>(activeRace.id, 'normal')
   const [guidanceNow, setGuidanceNow] = useState(() => Date.now())
-  const [messageTarget, setMessageTarget] = useState('race')
+  const [messageTarget, setMessageTarget] = useRaceField(activeRace.id, 'race')
   const [leadingPassages, setLeadingPassages] = useState<Record<string, LeadingPassageVisit>>({})
   const [finishes, setFinishes] = useState<Record<string, FinishRecord>>({})
   const draggingSplit = useRef(false)
@@ -365,14 +398,15 @@ export default function App() {
     }
 
     if (event.type === 'mark') {
-      const payload = event.payload as { markId?: string; actual?: LngLat; status?: MarkStatus; recordedAt?: string }
+      const payload = event.payload as { courseRevision?: number; markId?: string; actual?: LngLat; status?: MarkStatus; recordedAt?: string }
       if (!event.raceId || !payload.markId || !payload.actual) return
       setRaces((current) => current.map((race) => (
-        race.id === event.raceId
+        race.id === event.raceId && (payload.courseRevision == null || race.courseRevision === payload.courseRevision)
           ? {
               ...race,
               marks: race.marks.map((mark) => (
                 mark.id === payload.markId
+                  && (!mark.lastUpdatedAt || Date.parse(mark.lastUpdatedAt) <= Date.parse(payload.recordedAt ?? event.serverTime))
                   ? payload.status === 'confirmed'
                     ? { ...mark, verificationPosition: payload.actual, status: 'confirmed', lastUpdatedAt: payload.recordedAt ?? event.serverTime }
                     : payload.status === 'recovered'
@@ -465,8 +499,6 @@ export default function App() {
 
     if (event.type === 'wind') {
       const payload = event.payload as Partial<WindObservation>
-      if (typeof payload.directionDegrees === 'number') setCourseWindDirection(payload.directionDegrees)
-      if (typeof payload.speedKnots === 'number') setCourseWindSpeed(payload.speedKnots)
       if (typeof payload.directionDegrees === 'number' && typeof payload.speedKnots === 'number') {
         const nextWind: WindObservation = {
           directionDegrees: payload.directionDegrees,
@@ -481,31 +513,23 @@ export default function App() {
           committeeBoatId: payload.committeeBoatId,
           markId: payload.markId,
         }
-        setWindDetails(nextWind)
-        if (nextWind.markId || nextWind.committeeBoatId) {
-          setMarkWinds((current) => [
-            nextWind,
-            ...current.filter((observation) => {
-              if (observation.raceId !== nextWind.raceId) return true
-              if (nextWind.markId) return observation.markId !== nextWind.markId
-              return Boolean(observation.markId) || observation.committeeBoatId !== nextWind.committeeBoatId
-            }),
-          ])
-        }
+        setWindReadings((previous) => mergeObservations([nextWind, ...previous]))
       }
     }
 
     if (event.type === 'current') {
       const payload = event.payload as Partial<CurrentObservation>
       if (typeof payload.directionDegrees !== 'number' || typeof payload.speedKnots !== 'number') return
-      setSeaCurrent({
+      const reading: CurrentObservation = {
+        raceId: event.raceId,
         directionDegrees: payload.directionDegrees,
         speedKnots: payload.speedKnots,
         observedAt: payload.observedAt ?? event.serverTime,
         source: payload.source ?? '運営メンバー',
         confidence: payload.confidence ?? 'low',
         position: payload.position,
-      })
+      }
+      setCurrents((previous) => mergeObservations([reading, ...previous]))
     }
 
     if (event.type === 'assignment') {
@@ -590,15 +614,7 @@ export default function App() {
       }
       if (!event.raceId || !payload.action || !payload.executedAt) return
       const signal = makeRaceSignalEvent(event.id, payload.action, payload.executedAt, payload)
-      const startsSequence = ['warning', 'preparatory', 'one-minute', 'resume', 'general-recall-clear', 'abandon-clear'].includes(signal.action)
-      const startsRace = ['start', 'individual-recall', 'individual-recall-clear', 'shorten', 'course-change', 'mark-missing'].includes(signal.action)
-      const returnsToSetup = ['postpone', 'postpone-h', 'postpone-a', 'general-recall', 'abandon', 'abandon-h', 'abandon-a'].includes(signal.action)
-      setRaces((current) => current.map((race) => race.id === event.raceId ? {
-        ...race,
-        warningAt: signal.warningAt ?? race.warningAt,
-        latestSignal: signal,
-        status: startsSequence ? 'start-sequence' : startsRace ? 'racing' : returnsToSetup ? 'setup' : race.status,
-      } : race))
+      setRaces((current) => applySignal(current, event.raceId!, signal))
       if (signal.warningAt) {
         setScheduleWarningDrafts((current) => ({ ...current, [event.raceId as string]: dateTimeLocalValue(signal.warningAt as string) }))
       }
@@ -632,12 +648,13 @@ export default function App() {
   }, [])
 
   const sessionUserId = session.mode === 'authenticated' ? session.user.id : ''
+  const eventReady = Boolean(sessionUserId && loadedUser === sessionUserId && eventAccess)
   const sessionConnectionKey = session.mode === 'authenticated' ? `${session.user.id}:${session.expiresAt}` : session.mode
   const realtime = useEventRoom({
     eventId,
     memberId,
     connectionKey: sessionConnectionKey,
-    enabled: session.mode === 'authenticated' && eventRoute && Boolean(eventAccess),
+    enabled: eventRoute && eventReady,
     onEvent: applyRemoteEvent,
     onOperationError: (error, operation) => {
       setOperationError(`${operation ? operationLabels[operation] ?? operation : '操作'}：${error.message}`)
@@ -648,7 +665,6 @@ export default function App() {
   })
   const sendRealtimeOperation = realtime.send
 
-  const activeRace = races.find((race) => race.id === activeRaceId) ?? races[0]
   const selectedClass = selectedClassOverrides[activeRace.id] ?? activeRace.className
   const setSelectedClass = (className: SailingClass) => {
     setSelectedClassOverrides((current) => ({ ...current, [activeRace.id]: className }))
@@ -721,7 +737,7 @@ export default function App() {
         finishDistanceMetres: activeRace.finishDistanceMetres,
       })
       return preview.map((node) => {
-        const physical = eventResources.marks.find((mark) => mark.label === node.label)
+        const physical = eventResources.marks.find((mark) => mark.label === node.label && mark.raceAreaId === activeRace.raceAreaId)
         return {
           id: physical?.id ?? `${activeRace.id}-${node.key}`,
           label: node.label,
@@ -736,55 +752,9 @@ export default function App() {
     const usableSourceMarks = activeRace.finishLineMode === 'shared-rc'
       ? sourceMarks.filter((mark) => mark.shortLabel !== 'FIN')
       : sourceMarks
-    const requiredFinishLabels = activeRace.finishLineMode === 'shared-rc' ? ['F'] : ['F', 'FIN']
-    const marksWithFinish: CourseMark[] = requiredFinishLabels.every((label) => (
-      usableSourceMarks.some((mark) => mark.shortLabel === label)
-    ))
-      ? usableSourceMarks
-      : (() => {
-          const startPin = usableSourceMarks.find((mark) => mark.shortLabel === 'PIN')
-          const startSignal = usableSourceMarks.find((mark) => mark.shortLabel === 'RC')
-          const startLine = startPin && startSignal ? {
-            pin: startPin.actual ?? startPin.target,
-            signal: startSignal.actual ?? startSignal.target,
-          } : undefined
-          const center = startLine
-            ? midpoint(startLine.pin, startLine.signal)
-            : raceAreaCenter ?? usableSourceMarks[0]?.target ?? [131.5221959, 33.2786648] as LngLat
-          const finishNodes = generateCoursePlan({
-            center,
-            startLine,
-            windDirection: courseWindDirection,
-            windSpeed: courseWindSpeed,
-            totalLengthMetres: recommendedCourseLength(
-              activeRace.className,
-              courseWindSpeed,
-              activeRace.targetMinutes,
-              activeCoursePreset.code as CourseTemplate,
-              activeRace.finishLineMode ?? 'separate',
-              activeRace.finishDistanceMetres,
-            ).kilometres * 1_000,
-            courseCode: activeCoursePreset.code as CourseTemplate,
-            className: activeRace.className,
-            lowerGate: activeCoursePreset.route.some((point) => point.includes('S/')),
-            upperGate: false,
-            finishLineMode: activeRace.finishLineMode ?? 'separate',
-            finishDistanceMetres: activeRace.finishDistanceMetres,
-          }).filter((node) => node.nodeType === 'finish' && !usableSourceMarks.some((mark) => (
-            mark.shortLabel === shortCourseMarkLabel(node.label)
-          )))
-          return [...usableSourceMarks, ...finishNodes.map((node) => {
-            const physical = eventResources.marks.find((mark) => mark.label === node.label)
-            return {
-              id: physical?.id ?? `${activeRace.id}-${node.key}`,
-              label: node.label,
-              shortLabel: shortCourseMarkLabel(node.label),
-              target: node.target,
-              status: 'planned' as const,
-            }
-          })]
-        })()
-    return marksWithFinish.map((mark) => {
+    // Saved nodes are the shared plan. Never invent missing finish points
+    // from the local wind slider or a different race area's inventory.
+    return usableSourceMarks.map((mark) => {
       if (mark.assignedBoatId) return mark
       const assignment = eventResources.members.find((member) => member.markId === mark.id && member.committeeBoatId)
       return assignment ? { ...mark, assignedBoatId: assignment.committeeBoatId } : mark
@@ -847,13 +817,20 @@ export default function App() {
   const canManageAllMarks = !eventAccess || eventAccess.isOwner || roleCan(eventAccess.role, 'course')
   const canVerifyMarks = !eventAccess || eventAccess.isOwner || roleCan(eventAccess.role, 'mark')
   const ownMemberResource = eventResources.members.find((member) => member.id === eventAccess?.memberId)
-  const selfCommitteeBoat = boats.find((boat) => boat.isSelf)
-  const assignedMarkId = ownMemberResource?.markId
-    ?? marks.find((mark) => mark.label === eventAccess?.assignment || mark.shortLabel === eventAccess?.assignment)?.id
-    ?? marks.find((mark) => mark.assignedBoatId === selfCommitteeBoat?.id)?.id
-  const manageableMarkIds = canManageAllMarks
-    ? marks.map((mark) => mark.id)
-    : assignedMarkId ? [assignedMarkId] : []
+  const ownScopes = eventResources.ownScopes ?? (ownMemberResource ? [ownMemberResource] : [])
+  const assignment = raceAssignment(ownScopes, activeRace.raceAreaId, marks.map((mark) => mark.id))
+  const ownBoat = eventResources.boats.find((boat) => assignment.boatId
+    ? boat.id === assignment.boatId
+    : !ownScopes.some((scope) => scope.committeeBoatId) && boat.assignment === eventAccess?.assignment)
+  const localBoat = deviceReading && deviceReading.raceId === activeRace.id
+    && deviceReading.boat.id === ownBoat?.id && !fixError(deviceReading.fix, fixClock) ? deviceReading.boat : undefined
+  const boats = useMemo(() => {
+    const others = reportedBoats.filter((boat) => !boat.isSelf && boat.id !== ownBoat?.id)
+    return localBoat ? [...others, localBoat] : others
+  }, [reportedBoats, localBoat, ownBoat?.id])
+  const assignedMarkId = selectedMarkId && assignment.markIds.includes(selectedMarkId)
+    ? selectedMarkId : assignment.markIds[0]
+  const manageableMarkIds = canManageAllMarks ? marks.map((mark) => mark.id) : assignment.markIds
   const windObservationMarks = marks.filter((mark) => mark.label !== 'スタート・ピン' && mark.label !== 'シグナルボート')
   const ownWindMarkId = assignedMarkId && windObservationMarks.some((mark) => mark.id === assignedMarkId)
     ? assignedMarkId
@@ -914,7 +891,7 @@ export default function App() {
   const officialAudio = useOfficialAudioDevice({
     eventSlug: eventId,
     raceId: activeRace.id,
-    enabled: session.mode === 'authenticated' && Boolean(eventAccess) && canControlSignals,
+    enabled: eventReady && canControlSignals,
     serverOffsetMs: realtime.serverOffsetMs,
   })
 
@@ -946,37 +923,20 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (session.mode !== 'offline-demo' && (session.mode !== 'authenticated' || !sessionUserId)) return
+    if (!eventRoute || (!sessionUserId && session.mode !== 'offline-demo')) return
     let active = true
-    const applyCachedState = async () => {
-      const cached = await loadEventSnapshot<CachedAppState>(eventId)
-      if (!active || !cached) return
-      setEventName(cached.value.eventName)
-      setOperationMode(cached.value.operationMode ?? 'team')
-      setRaces(cached.value.races)
-      setActiveRaceId((current) => cached.value.races.some((race) => race.id === current) ? current : cached.value.races[0]?.id ?? current)
-      setBoats(cached.value.boats)
-      setMessages(cached.value.messages)
-      setTasks(cached.value.tasks ?? [])
-      setLeadingPassages(cached.value.leadingPassages)
-      setFinishes(cached.value.finishes ?? {})
-      setMemberCount(cached.value.memberCount ?? 0)
-      if (cached.value.wind) {
-        setCourseWindSpeed(cached.value.wind.speedKnots)
-        setCourseWindDirection(cached.value.wind.directionDegrees)
-        setWindDetails({ ...INITIAL_WIND, ...cached.value.wind })
-      }
-      if (cached.value.winds) setMarkWinds(cached.value.winds)
-      if (cached.value.current) setSeaCurrent(cached.value.current)
-    }
-    if (session.mode === 'offline-demo') {
-      void applyCachedState()
-      return () => { active = false }
-    }
-    if (!eventRoute) return () => { active = false }
-    void loadEventBootstrap(eventId)
-      .then((bootstrap) => {
+    const load = async () => {
+      if (sessionUserId) {
+        const bootstrap = await loadEventBootstrap(eventId)
         if (!active) return
+        if (!bootstrap.races.length) {
+          setLoadedUser(undefined)
+          setLoadFailure('レースが未登録です')
+          return
+        }
+        setLoadedUser(sessionUserId)
+        setLoadFailure(undefined)
+        setCachedRace(undefined)
         setEventDatabaseId(bootstrap.event.id)
         setEventName(bootstrap.event.name)
         setOperationMode(bootstrap.event.operationMode)
@@ -984,34 +944,49 @@ export default function App() {
         setEventResources(bootstrap.resources)
         setRevisionDrafts(Object.fromEntries(bootstrap.revisionDrafts.map((draft) => [draft.raceId, draft])))
         setMemberId(bootstrap.access.memberId)
-        if (bootstrap.races.length) {
-          setRaces(bootstrap.races)
-          setActiveRaceId((current) => (
-            bootstrap.races.some((race) => race.id === current)
-              ? current
-              : bootstrap.races[0].id
-          ))
-        }
+        setRaces(bootstrap.races)
+        setActiveRaceId((current) => bootstrap.races.some((race) => race.id === current)
+          ? current : bootstrap.races[0].id)
         setBoats(bootstrap.boats)
         setMessages(bootstrap.messages)
         setTasks(bootstrap.tasks)
         setLeadingPassages(bootstrap.leadingPassages)
         setFinishes(bootstrap.finishes)
         setMemberCount(bootstrap.memberCount)
-        if (bootstrap.wind) {
-          setCourseWindSpeed(bootstrap.wind.speedKnots)
-          setCourseWindDirection(bootstrap.wind.directionDegrees)
-          setWindDetails(bootstrap.wind)
-        }
-        setMarkWinds(bootstrap.winds)
-        if (bootstrap.current) setSeaCurrent(bootstrap.current)
-      })
-      .catch(() => void applyCachedState())
+        setWindReadings(mergeObservations(bootstrap.wind ? [...bootstrap.winds, bootstrap.wind] : bootstrap.winds))
+        setCurrents(mergeObservations(bootstrap.currents))
+      }
+    }
+    const showSavedRace = async () => {
+      const snapshot = await loadEventSnapshot<CachedAppState>(eventId).catch(() => undefined)
+      if (!active) return
+      const data = snapshot?.value
+      if (snapshot && data?.userId && (!sessionUserId || data.userId === sessionUserId)) {
+        const race = data.races.find((entry) => entry.id === deviceStorage.getItem(raceKey)) ?? data.races[0]
+        if (race) setCachedRace({ name: data.eventName, race, savedAt: snapshot.savedAt })
+      }
+      setLoadedUser(undefined)
+      setLoadFailure('通信できません。最新版を確認するまで作業を保留してください')
+    }
+    if (session.mode === 'offline-demo') void showSavedRace()
+    else void load().catch((error) => {
+      if (!active) return
+      if (error instanceof EventApiError) {
+        setLoadedUser(undefined)
+        setCachedRace(undefined)
+        setLoadFailure(error.message)
+      } else void showSavedRace()
+    })
     return () => { active = false }
-  }, [eventId, eventRefreshKey, eventRoute, session.mode, sessionUserId])
+  }, [eventId, eventRefreshKey, eventRoute, raceKey, session.mode, sessionUserId])
 
   useEffect(() => {
-    if (!eventRoute) return
+    if (!eventRoute || !eventReady) return
+    deviceStorage.setItem(raceKey, activeRace.id)
+  }, [eventRoute, eventReady, raceKey, activeRace.id])
+
+  useEffect(() => {
+    if (!eventRoute || !eventReady) return
     const timeout = window.setTimeout(() => {
       void saveEventSnapshot({
         eventId,
@@ -1027,14 +1002,14 @@ export default function App() {
           leadingPassages,
           finishes,
           memberCount,
-          wind: windDetails,
-          winds: markWinds,
-          current: seaCurrent,
+          userId: sessionUserId,
+          winds: windReadings,
+          currents,
         },
       })
     }, 250)
     return () => window.clearTimeout(timeout)
-  }, [boats, eventId, eventName, eventRoute, finishes, leadingPassages, markWinds, memberCount, messages, operationMode, races, realtime.lastSequence, seaCurrent, tasks, windDetails])
+  }, [boats, eventId, eventName, eventRoute, finishes, leadingPassages, windReadings, memberCount, messages, operationMode, races, realtime.lastSequence, currents, tasks, eventReady, sessionUserId])
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -1051,29 +1026,25 @@ export default function App() {
     }
   }, [])
 
-  const updateSelfLocation = (position: LngLat, motion: { speedKnots?: number; courseDegrees?: number; accuracyMetres?: number }) => {
-    const selfBoat = boats.find((boat) => boat.isSelf)
-    const normalizedMotion = normalizeBoatMotion(motion)
-    setBoats((current) => current.map((boat) => (
-      boat.isSelf ? {
-        ...boat,
-        position,
-        speedKnots: normalizedMotion.speedKnots,
-        courseDegrees: normalizedMotion.courseDegrees,
-        accuracyMetres: normalizedMotion.accuracyMetres,
-        freshnessSeconds: 0,
-        status: 'moving' as const,
-      } : boat
-    )))
-    if (selfBoat) {
-      void sendRealtimeOperation('position', {
-        committeeBoatId: selfBoat.id,
-        position,
-        speedKnots: normalizedMotion.speedKnots,
-        courseDegrees: normalizedMotion.courseDegrees ?? null,
-        accuracyMetres: normalizedMotion.accuracyMetres ?? null,
-      }, activeRace.id)
+  const updateSelfLocation = (fix?: PlanningFix, motion?: { speedKnots?: number; courseDegrees?: number }) => {
+    if (!ownBoat || !fix || fixError(fix)) {
+      setDeviceReading(undefined)
+      return
     }
+    const normalized = normalizeBoatMotion({ ...motion, accuracyMetres: fix.accuracy })
+    const boat: CommitteeBoat = {
+      id: ownBoat.id, name: ownBoat.name, assignment: `${ownBoat.assignment}（自分）`, isSelf: true,
+      position: fix.position, ...normalized, freshnessSeconds: 0, status: 'moving',
+    }
+    setDeviceReading({ raceId: activeRace.id, fix, boat })
+    void sendRealtimeOperation('position', {
+      committeeBoatId: boat.id,
+      position: boat.position,
+      speedKnots: boat.speedKnots,
+      courseDegrees: boat.courseDegrees ?? null,
+      accuracyMetres: boat.accuracyMetres ?? null,
+      sampledAt: new Date(fix.timestamp).toISOString(),
+    }, activeRace.id)
   }
 
   const acknowledgeMessage = (messageId: string) => {
@@ -1212,6 +1183,7 @@ export default function App() {
       }
     }))
     void sendRealtimeOperation('mark', {
+      courseRevision: activeRace.courseRevision,
       markId,
       actual,
       status: lifecycleStatus ?? (existingMark.actual ? 'moved' : 'deployed'),
@@ -1226,7 +1198,7 @@ export default function App() {
   }
 
   const recordMarkDrop = (markId: string) => {
-    const selfBoat = boats.find((boat) => boat.isSelf)
+    const selfBoat = deviceReading && !fixError(deviceReading.fix) ? localBoat : undefined
     if (!selfBoat) return
     recordMarkPosition(markId, selfBoat.position, {
       source: 'device-geolocation',
@@ -1240,16 +1212,15 @@ export default function App() {
     actual: LngLat,
     metadata: { entryMode: CoordinateEntryMode; accuracyMetres?: number; note?: string },
   ) => {
-    const selfBoat = boats.find((boat) => boat.isSelf)
     recordMarkPosition(markId, actual, {
       source: 'handheld-gps-manual',
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
       ...metadata,
     })
   }
 
   const recordMarkConfirmation = (markId: string) => {
-    const selfBoat = boats.find((boat) => boat.isSelf)
+    const selfBoat = deviceReading && !fixError(deviceReading.fix) ? localBoat : undefined
     if (!selfBoat || locked) return
     recordMarkPosition(markId, selfBoat.position, {
       source: 'device-geolocation',
@@ -1260,7 +1231,7 @@ export default function App() {
   }
 
   const recordMarkRecovery = (markId: string) => {
-    const selfBoat = boats.find((boat) => boat.isSelf)
+    const selfBoat = deviceReading && !fixError(deviceReading.fix) ? localBoat : undefined
     if (!selfBoat || locked) return
     recordMarkPosition(markId, selfBoat.position, {
       source: 'device-geolocation',
@@ -1273,13 +1244,12 @@ export default function App() {
   const recordLeadingPassage = (markId: string) => {
     if (locked && !eventAccess?.isOwner) return
     const passedAt = new Date().toISOString()
-    const selfBoat = boats.find((boat) => boat.isSelf)
     void sendRealtimeOperation('leading-passage', {
       action: 'observe',
       markId,
       passedAt,
       lapNumber: 1,
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
       deviceId: memberId,
       clockOffsetMs: Math.round(realtime.serverOffsetMs),
       syncQuality: realtime.status === 'live' ? 'good' : 'offline',
@@ -1319,12 +1289,11 @@ export default function App() {
   const recordFirstFinish = (sailNumber?: string, note?: string) => {
     if (!canRecordFinish) return
     const finishedAt = new Date(Date.now() + realtime.serverOffsetMs).toISOString()
-    const selfBoat = boats.find((boat) => boat.isSelf)
     void sendRealtimeOperation('finish', {
       action: 'observe',
       finishPosition: 1,
       finishedAt,
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
       deviceId: memberId,
       clockOffsetMs: Math.round(realtime.serverOffsetMs),
       syncQuality: realtime.status === 'live' ? 'good' : 'offline',
@@ -1425,15 +1394,7 @@ export default function App() {
   const recordSignal = useCallback((signal: Omit<RaceSignalEvent, 'id'> & { officialAudioDeviceSecret?: string }) => {
     void sendRealtimeOperation('signal', signal, activeRace.id).then((id) => {
       const recorded = makeRaceSignalEvent(id, signal.action, signal.executedAt, signal)
-      const startsSequence = ['warning', 'preparatory', 'one-minute', 'resume', 'general-recall-clear', 'abandon-clear'].includes(recorded.action)
-      const startsRace = ['start', 'individual-recall', 'individual-recall-clear', 'shorten', 'course-change', 'mark-missing'].includes(recorded.action)
-      const returnsToSetup = ['postpone', 'postpone-h', 'postpone-a', 'general-recall', 'abandon', 'abandon-h', 'abandon-a'].includes(recorded.action)
-      setRaces((current) => current.map((race) => race.id === activeRace.id ? {
-        ...race,
-        warningAt: recorded.warningAt ?? race.warningAt,
-        latestSignal: recorded,
-        status: startsSequence ? 'start-sequence' : startsRace ? 'racing' : returnsToSetup ? 'setup' : race.status,
-      } : race))
+      setRaces((current) => applySignal(current, activeRace.id, recorded))
     })
   }, [activeRace.id, sendRealtimeOperation])
 
@@ -1477,12 +1438,12 @@ export default function App() {
       speedKnots: input.speedKnots,
       gustKnots: input.gustKnots,
       observedAt,
-      source: eventAccess?.displayName ?? windDetails.source,
+      source: eventAccess?.displayName ?? '運営メンバー',
       trend: 'steady',
       confidence: input.confidence,
       position: selfBoat?.position,
       raceId: activeRace.id,
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
       markId: input.markId,
     }
     const payload = {
@@ -1493,7 +1454,7 @@ export default function App() {
       observedAt,
       confidence: input.confidence,
       position: selfBoat?.position,
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
       markId: input.markId,
     }
     let state: MarkWindSaveResult['state'] = 'queued'
@@ -1508,19 +1469,7 @@ export default function App() {
     } else {
       await sendRealtimeOperation('wind', payload, activeRace.id)
     }
-    setCourseWindDirection(input.directionDegrees)
-    setCourseWindSpeed(input.speedKnots)
-    setWindDetails(nextWind)
-    if (nextWind.markId || nextWind.committeeBoatId) {
-      setMarkWinds((current) => [
-        nextWind,
-        ...current.filter((observation) => {
-          if (observation.raceId !== nextWind.raceId) return true
-          if (nextWind.markId) return observation.markId !== nextWind.markId
-          return Boolean(observation.markId) || observation.committeeBoatId !== nextWind.committeeBoatId
-        }),
-      ])
-    }
+    setWindReadings((previous) => mergeObservations([nextWind, ...previous]))
     return { state, observedAt, targetLabel }
   }
 
@@ -1528,19 +1477,20 @@ export default function App() {
     if (!canShareEnvironment) return
     const selfBoat = boats.find((boat) => boat.isSelf)
     const observedAt = new Date().toISOString()
-    setSeaCurrent((current) => ({
-      ...current,
-      observedAt,
-      source: eventAccess?.displayName ?? current.source,
-      position: selfBoat?.position ?? current.position,
-    }))
+    const reading: CurrentObservation = {
+      ...seaCurrent, raceId: activeRace.id, observedAt,
+      source: eventAccess?.displayName ?? '運営メンバー',
+      position: selfBoat?.position,
+    }
+    setCurrents((previous) => mergeObservations([reading, ...previous]))
+    setSeaCurrent(undefined)
     void sendRealtimeOperation('current', {
       directionDegrees: seaCurrent.directionDegrees,
       speedKnots: seaCurrent.speedKnots,
       observedAt,
       confidence: seaCurrent.confidence,
       position: selfBoat?.position,
-      committeeBoatId: selfBoat?.id,
+      committeeBoatId: ownBoat?.id,
     }, activeRace.id)
   }
 
@@ -1575,7 +1525,13 @@ export default function App() {
     setMessagePriority(report.priority)
   }
 
+  const planChanged = selectedCoursePreset.code !== activeCoursePreset.code || selectedClass !== activeRace.className
+    || (activeRace.courseWindDirection != null && activeRace.courseWindDirection !== courseWindDirection)
+    || (activeRace.courseWindSpeed != null && activeRace.courseWindSpeed !== courseWindSpeed)
+  const historyRequest = useRef(0)
+
   const openCourseSettings = () => {
+    const request = ++historyRequest.current
     const supported = ['O2', 'I2', 'L2', 'L3', 'W2', 'T2', 'トライアングル'].includes(activeRace.courseCode)
       ? activeRace.courseCode as CourseTemplate
       : 'O2'
@@ -1593,21 +1549,20 @@ export default function App() {
     setGateWidthMetres(130)
     setCourseSaveError(undefined)
     setCourseHistory([])
+    setCourseHistoryLoading(canViewCourseHistory)
     setSettingsOpen(true)
     if (canViewCourseHistory) {
-      setCourseHistoryLoading(true)
       void loadCourseRevisions(eventId, activeRace.id)
         .then((revisions) => {
+          if (request !== historyRequest.current) return
           setCourseHistory(revisions)
           const savedWidth = revisions[0]?.gateConfig.gates?.[0]?.widthMetres
           if (savedWidth && Number.isFinite(savedWidth)) setGateWidthMetres(Math.round(savedWidth))
-          setFinishLineMode(revisions[0]?.gateConfig.finishLineMode === 'shared-rc' ? 'shared-rc' : 'separate')
-          const savedFinishDistance = revisions[0]?.gateConfig.finishDistanceMetres
-          setFinishDistanceSelection(inferFinishDistanceMode(savedFinishDistance))
-          setCustomFinishDistanceNm(savedFinishDistance ? metresToNauticalMiles(savedFinishDistance).toFixed(2) : '0.15')
         })
-        .catch((reason) => setCourseSaveError(reason instanceof Error ? reason.message : 'コース版履歴を取得できません'))
-        .finally(() => setCourseHistoryLoading(false))
+        .catch((reason) => {
+          if (request === historyRequest.current) setCourseSaveError(reason instanceof Error ? reason.message : 'コース版履歴を取得できません')
+        })
+        .finally(() => { if (request === historyRequest.current) setCourseHistoryLoading(false) })
     }
   }
 
@@ -1620,6 +1575,9 @@ export default function App() {
       setRaces((current) => current.map((race) => race.id === activeRace.id ? {
         ...race,
         courseCode: restored.courseCode,
+        courseRevision: restored.revision,
+        courseWindDirection: source.windDirection,
+        courseWindSpeed: source.windSpeed,
         participantCount: source.gateConfig.participantCount ?? race.participantCount,
         finishLineMode: source.gateConfig.finishLineMode === 'shared-rc' ? 'shared-rc' : 'separate',
         finishDistanceMetres: source.gateConfig.finishDistanceMetres,
@@ -1712,6 +1670,7 @@ export default function App() {
       return
     }
     try {
+      let courseRevision = activeRace.courseRevision
       if (eventAccess) {
         const saved = await saveCourseRevision(eventId, activeRace.id, {
           courseCode: courseTemplate,
@@ -1735,6 +1694,7 @@ export default function App() {
             target: mark.target,
           })),
         })
+        courseRevision = saved.revision
         void sendRealtimeOperation('course', {
           action: 'refresh',
           revisionId: saved.revisionId,
@@ -1744,6 +1704,9 @@ export default function App() {
       setRaces((current) => current.map((race) => race.id === activeRace.id ? {
         ...race,
         courseCode: courseTemplate,
+        courseRevision,
+        courseWindDirection,
+        courseWindSpeed,
         participantCount,
         finishLineMode,
         finishDistanceMetres: configuredFinishDistanceMetres,
@@ -1898,6 +1861,24 @@ export default function App() {
 
   const eventAccessPanels = (
     <Suspense fallback={null}>
+      {joinContext && (
+        <JoinRecoveryPanel
+          eventSlug={eventId}
+          mode={{ kind: 'join', ...joinContext }}
+          onSessionChange={setSession}
+          onComplete={() => setJoinContext(undefined)}
+        />
+      )}
+
+      {recoveryOpen && (
+        <JoinRecoveryPanel
+          eventSlug={eventId}
+          mode={{ kind: 'recover' }}
+          onSessionChange={setSession}
+          onComplete={() => setRecoveryOpen(false)}
+          onClose={() => setRecoveryOpen(false)}
+        />
+      )}
       {authOpen && (
         <AuthPanel
           session={session}
@@ -1918,11 +1899,11 @@ export default function App() {
           session={session}
           currentEventSlug={eventId}
           currentEventId={eventDatabaseId}
-          currentEventName={eventRoute ? eventName : '未発行'}
-          hasCurrentEvent={eventRoute}
+          currentEventName={eventReady ? eventName : '未発行'}
+          hasCurrentEvent={eventReady}
           isCurrentEventOwner={eventRoute && (eventAccess?.isOwner ?? false)}
           resources={eventResources}
-          races={races}
+          races={eventReady ? races : []}
           assignmentRealtimeAvailable={realtime.status === 'live'}
           initialCreationPlan={preEventPlan}
           onUpdateAssignment={async (input) => { await realtime.sendConfirmed('assignment', input) }}
@@ -1968,6 +1949,29 @@ export default function App() {
     )
   }
 
+  if (!eventReady) {
+    const anonymous = session.mode === 'anonymous'
+    return (
+      <main className="event-entry">
+        <strong>Sailing Race Supporter</strong>
+        <p role="status">{anonymous ? '大会を開くには本人確認が必要です' : loadFailure ?? '大会を確認中…'}</p>
+        {cachedRace && !anonymous && (
+          <section>
+            <strong>端末の控え・最新未確認</strong>
+            <p>{cachedRace.name} ／ {cachedRace.race.number} {cachedRace.race.className}
+              {cachedRace.race.courseRevision && ` 第${cachedRace.race.courseRevision}版`}
+              {isRaceSignalHeld(cachedRace.race.latestSignal) && '・保留中'}</p>
+            <small>保存 {new Date(cachedRace.savedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', timeZoneName: 'short' })}</small>
+          </section>
+        )}
+        {anonymous && <button type="button" onClick={() => setAuthOpen(true)}>本人確認</button>}
+        {loadFailure && <button type="button" onClick={() => window.location.reload()}>再接続</button>}
+        {(loadFailure || anonymous) && <button type="button" onClick={() => setEventManagerOpen(true)}>大会を選択</button>}
+        {eventAccessPanels}
+      </main>
+    )
+  }
+
   return (
     <div className={`app-shell ${canFinalizeRace || (locked && eventAccess?.isOwner) ? 'has-mobile-owner-actions' : ''}`}>
       <header className="app-header">
@@ -1992,7 +1996,10 @@ export default function App() {
           revisionDraftRaceIds={Object.keys(revisionDrafts)}
           onSelectRace={(raceId) => {
             setActiveRaceId(raceId)
+            setDeviceReading(undefined)
             setSelectedMarkId(undefined)
+            setWindEntryOpen(false)
+            setSettingsOpen(false)
           }}
         />
 
@@ -2012,8 +2019,8 @@ export default function App() {
           <button type="button" className="owner-button" onClick={() => { setResumeEventIssuanceAfterAuth(false); setAuthOpen(true) }}>
             <CircleUserRound size={21} />
             <span>
-              <strong>{session.mode === 'authenticated' ? session.user.displayName : '伊藤 大輝'}</strong>
-              <small>{session.mode === 'authenticated' ? '認証済み管理者' : session.mode === 'offline-demo' ? 'オフラインデモ' : '本人確認が必要'}</small>
+              <strong>{session.mode === 'authenticated' && session.user.displayName}</strong>
+              <small>{eventAccess?.isOwner ? '大会管理者' : eventAccess?.assignment || '運営メンバー'}</small>
             </span>
           </button>
           <button type="button" className="mobile-menu" onClick={openCourseSettings} aria-label="メニュー"><Menu size={21} /></button>
@@ -2046,7 +2053,7 @@ export default function App() {
 
       <OperationalCommandBar
         raceLabel={activeRace.number}
-        courseLabel={`${activeCoursePreset.displayCode}・${activeRace.className}`}
+        courseLabel={`${activeCoursePreset.displayCode}・${activeRace.className}${activeRace.courseRevision ? ` 第${activeRace.courseRevision}版` : ''}`}
         guidance={guidance}
         onActivate={activateGuidance}
       />
@@ -2070,12 +2077,13 @@ export default function App() {
               marks={marks}
               boats={boats}
               wind={windDetails}
-              current={seaCurrent}
+              current={measuredCurrent}
               selectedMarkId={selectedMarkId}
               onSelectMark={(markId) => {
                 if (markId) focusMark(markId)
                 else setSelectedMarkId(undefined)
               }}
+              canShareLocation={Boolean(ownBoat)}
               onUseCurrentLocation={updateSelfLocation}
               onRecordDrop={recordMarkDrop}
               onRecordManualPosition={recordManualMarkPosition}
@@ -2095,12 +2103,12 @@ export default function App() {
               canRecordWind={canShareEnvironment}
               windTargetLabel={windTargetLabel}
               onOpenWindEntry={openWindEntry}
-              markWinds={markWinds.filter((observation) => !observation.raceId || observation.raceId === activeRace.id)}
+              markWinds={markWinds}
               locked={locked}
               canVerifyMarks={canVerifyMarks}
               manageableMarkIds={manageableMarkIds}
               canEditFinalizedPosition={Boolean(eventAccess?.isOwner)}
-              canPlaceMarksFreely={Boolean(eventAccess?.isOwner) || session.mode === 'offline-demo'}
+              canPlaceMarksFreely={Boolean(eventAccess?.isOwner)}
               passageLocked={locked && !eventAccess?.isOwner}
               canAdoptLeadingPassage={canAdoptLeadingPassage}
             />
@@ -2163,8 +2171,8 @@ export default function App() {
           allTasks={tasks}
           messages={messages}
           wind={windDetails}
-          markWinds={markWinds.filter((observation) => !observation.raceId || observation.raceId === activeRace.id)}
-          current={seaCurrent}
+          markWinds={markWinds}
+          current={measuredCurrent}
           freeTierBudget={freeTierBudget}
           runtimeBudget={realtime.budgetStatus}
           scale={boardScale}
@@ -2187,7 +2195,10 @@ export default function App() {
           }}
           onSelectRace={(raceId) => {
             setActiveRaceId(raceId)
+            setDeviceReading(undefined)
             setSelectedMarkId(undefined)
+            setWindEntryOpen(false)
+            setSettingsOpen(false)
           }}
           onAcknowledgeMessage={acknowledgeMessage}
           onOpenMessages={() => setMessagesOpen(true)}
@@ -2230,7 +2241,10 @@ export default function App() {
           defaultMarkId={defaultWindMarkId}
           canChooseMark={canChooseWindMark}
           allowOverallWind={allowOverallWind}
-          initialWind={initialWindForEntry}
+          initialWind={initialWindForEntry ?? {
+            ...INITIAL_WIND, directionDegrees: courseWindDirection, speedKnots: courseWindSpeed,
+            gustKnots: courseWindSpeed, observedAt: '', source: '計画',
+          }}
           selfBoat={boats.find((boat) => boat.isSelf)}
           realtimeLive={realtime.status === 'live' && realtime.connectedKey === sessionConnectionKey}
           onClose={() => setWindEntryOpen(false)}
@@ -2292,7 +2306,7 @@ export default function App() {
                   type="button"
                   aria-label={`優先度: ${messagePriority}`}
                   title="通常 → 要確認 → 緊急"
-                  onClick={() => setMessagePriority((current) => current === 'normal' ? 'confirm' : current === 'confirm' ? 'urgent' : 'normal')}
+                  onClick={() => setMessagePriority(messagePriority === 'normal' ? 'confirm' : messagePriority === 'confirm' ? 'urgent' : 'normal')}
                 ><BellRing size={18} /></button>
                 <input aria-label="メッセージ" placeholder="内容を確認して送信…" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={1_000} />
                 <button type="submit" disabled={!messageDraft.trim()}>送信</button>
@@ -2315,7 +2329,7 @@ export default function App() {
       {settingsOpen && (
         <div className="drawer-backdrop drawer-backdrop--map-visible" role="presentation" onMouseDown={() => setSettingsOpen(false)}>
           <aside className="settings-sheet" aria-label="コース設定" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><span className="eyebrow">{activeRace.number}</span><strong>コースを選ぶ・位置を作る</strong></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="コース設定を閉じる"><X size={20} /></button></header>
+            <header><div><span className="eyebrow">{activeRace.number} {activeRace.className} {activeRace.courseRevision && `第${activeRace.courseRevision}版`}</span><strong>コースを選ぶ・位置を作る</strong></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="コース設定を閉じる"><X size={20} /></button></header>
             <nav className="course-setup-steps" aria-label="コース設定の手順">
               <strong>この順番なら迷いません</strong>
               <ol>
@@ -2328,10 +2342,10 @@ export default function App() {
             {!canChangeCourse && <div className="course-permission-note" role="status"><LockKeyhole size={16} /><span><strong>{locked ? 'このレースは確定済みです' : '現在は閲覧のみです'}</strong><small>{locked ? eventAccess?.isOwner ? '変更する場合は画面下の「管理者修正版を作成」から開始してください。' : '確定後の変更は大会管理者だけが管理者修正版として行えます。' : 'コース変更は未確定レースの管理者、PRO、RO、コースセッターが行えます。'}</small></span></div>}
             <label><span>競技ヨットクラス</span><select value={selectedClass} disabled={!canChangeCourse} onChange={(event) => changeSelectedClass(event.target.value as SailingClass)}>{CLASS_PROFILES.map((profile) => <option key={profile.className}>{profile.className}</option>)}</select></label>
             <CoursePresetPicker className={selectedClass} value={courseTemplate} label="① コースを選ぶ" disabled={!canChangeCourse} onChange={changeCourseTemplate} />
-            <section className={`course-selection-state ${selectedCoursePreset.code !== activeCoursePreset.code || selectedClass !== activeRace.className ? 'has-change' : ''}`} aria-live="polite">
+            <section className={`course-selection-state ${planChanged ? 'has-change' : ''}`} aria-live="polite">
               <span><small>現在共有中</small><strong>{activeCoursePreset.displayCode}・{activeCoursePreset.name}</strong></span>
               <span><small>今回の選択</small><strong>{selectedCoursePreset.displayCode}・{selectedCoursePreset.name}</strong></span>
-              <p>{selectedCoursePreset.code !== activeCoursePreset.code || selectedClass !== activeRace.className ? '未保存の変更があります。最後の「④ 保存・共有」で全員に反映します。' : '現在の共有コースと同じです。選んだだけではマーク位置は変わりません。'}</p>
+              <p>{planChanged ? '未保存の変更があります。最後の「④ 保存・共有」で全員に反映します。' : '「④ 保存・共有」までは現在のマーク位置を維持します。'}</p>
             </section>
             <section className={`start-line-basis ${useRecordedStartLine ? 'is-recorded' : ''}`} aria-label="推奨マーク位置の基準">
               <header>
@@ -2394,9 +2408,9 @@ export default function App() {
               <span className="eyebrow">潮流観測</span>
               <small>流向は海水が流れていく方向を真方位で入力</small>
             </div>
-            <label><span>流向（真方位・行き先・°T）</span><input type="number" min="0" max="359" value={seaCurrent.directionDegrees} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent((current) => ({ ...current, directionDegrees: Number(event.target.value) }))} /></label>
-            <label><span>流速（kt）</span><input type="number" min="0" max="20" step="0.1" value={seaCurrent.speedKnots} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent((current) => ({ ...current, speedKnots: Number(event.target.value) }))} /></label>
-            <label><span>信頼度</span><select value={seaCurrent.confidence} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent((current) => ({ ...current, confidence: event.target.value as CurrentObservation['confidence'] }))}><option value="low">低・目測</option><option value="medium">中・複数回確認</option><option value="high">高・機器観測</option></select></label>
+            <label><span>流向（真方位・行き先・°T）</span><input type="number" min="0" max="359" value={seaCurrent.directionDegrees} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent({ ...seaCurrent, directionDegrees: Number(event.target.value) })} /></label>
+            <label><span>流速（kt）</span><input type="number" min="0" max="20" step="0.1" value={seaCurrent.speedKnots} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent({ ...seaCurrent, speedKnots: Number(event.target.value) })} /></label>
+            <label><span>信頼度</span><select value={seaCurrent.confidence} disabled={!canShareEnvironment} onChange={(event) => setSeaCurrent({ ...seaCurrent, confidence: event.target.value as CurrentObservation['confidence'] })}><option value="low">低・目測</option><option value="medium">中・複数回確認</option><option value="high">高・機器観測</option></select></label>
             <button type="button" className="sheet-secondary" onClick={shareCurrent} disabled={!canShareEnvironment}>
               <Waves size={17} /> 潮流を現在地と共有
             </button>
@@ -2579,26 +2593,6 @@ export default function App() {
 
       {eventAccessPanels}
 
-      <Suspense fallback={null}>
-        {joinContext && (
-          <JoinRecoveryPanel
-            eventSlug={eventId}
-            mode={{ kind: 'join', ...joinContext }}
-            onSessionChange={setSession}
-            onComplete={() => setJoinContext(undefined)}
-          />
-        )}
-
-        {recoveryOpen && (
-          <JoinRecoveryPanel
-            eventSlug={eventId}
-            mode={{ kind: 'recover' }}
-            onSessionChange={setSession}
-            onComplete={() => setRecoveryOpen(false)}
-            onClose={() => setRecoveryOpen(false)}
-          />
-        )}
-      </Suspense>
     </div>
   )
 }

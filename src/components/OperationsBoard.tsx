@@ -52,9 +52,9 @@ interface OperationsBoardProps {
   tasks: readonly OperationalTask[]
   allTasks: readonly OperationalTask[]
   messages: readonly OperationalMessage[]
-  wind: WindObservation
+  wind?: WindObservation
   markWinds: readonly WindObservation[]
-  current: CurrentObservation
+  current?: CurrentObservation
   freeTierBudget: FreeTierBudgetEstimate
   runtimeBudget?: RuntimeBudgetStatus
   scale: number
@@ -190,7 +190,7 @@ export function OperationsBoard({
   const freshMarkWindCount = [...markWindReadings.values()].filter((reading) => (
     freshnessNow - Date.parse(reading.observation.observedAt) <= 5 * 60_000
   )).length
-  const windAgeSeconds = Math.max(0, Math.round((freshnessNow - Date.parse(wind.observedAt)) / 1_000))
+  const windAgeSeconds = wind ? Math.max(0, Math.round((freshnessNow - Date.parse(wind.observedAt)) / 1_000)) : 0
 
   const setScale = (next: number) => onScaleChange(Math.min(200, Math.max(75, next)))
 
@@ -354,8 +354,10 @@ export function OperationsBoard({
           </article>
           <article className={`metric-card metric-wind ${windAgeSeconds > 300 ? 'metric-card--warning' : ''}`}>
             <span><Wind size={16} /> 5分平均風</span>
-            <strong>{formatTrueBearing(wind.directionDegrees)} <small>{formatWindSpeedDual(wind.speedKnots)}</small></strong>
-            <small>ガスト {formatWindSpeedDual(wind.gustKnots)}・{windAgeSeconds > 300 ? `${Math.floor(windAgeSeconds / 60)}分更新なし` : `${Math.max(0, Math.floor(windAgeSeconds / 60))}分前`}</small>
+            {wind ? <>
+              <strong>{formatTrueBearing(wind.directionDegrees)} <small>{formatWindSpeedDual(wind.speedKnots)}</small></strong>
+              <small>ガスト {formatWindSpeedDual(wind.gustKnots)}・{windAgeSeconds > 300 ? `${Math.floor(windAgeSeconds / 60)}分更新なし` : `${Math.max(0, Math.floor(windAgeSeconds / 60))}分前`}</small>
+            </> : <strong>未観測</strong>}
           </article>
           <article className={`metric-card metric-mark-wind ${freshMarkWindCount < Math.min(isSolo ? 1 : 3, marks.length) ? 'metric-card--warning' : ''}`}>
             <span><Wind size={16} /> マーク別風</span>
@@ -364,8 +366,10 @@ export function OperationsBoard({
           </article>
           <article className="metric-card metric-current">
             <span><Waves size={16} /> 潮流（流向）</span>
-            <strong>{formatTrueBearing(current.directionDegrees)} <small>{current.speedKnots.toFixed(1)}kt</small></strong>
-            <small>{current.source}・信頼度 {current.confidence === 'high' ? '高' : current.confidence === 'medium' ? '中' : '低'}</small>
+            {current ? <>
+              <strong>{formatTrueBearing(current.directionDegrees)} <small>{current.speedKnots.toFixed(1)}kt</small></strong>
+              <small>{current.source}・信頼度 {current.confidence === 'high' ? '高' : current.confidence === 'medium' ? '中' : '低'}</small>
+            </> : <strong>未観測</strong>}
           </article>
           <article className={`metric-card metric-budget budget-stage-${runtimeBudget?.stage ?? freeTierBudget.stage}`}>
             <span><RadioTower size={16} /> 無料枠・稼働監視</span>

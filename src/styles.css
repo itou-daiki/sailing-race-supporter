@@ -1718,6 +1718,44 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.event-entry {
+  display: grid;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  gap: 14px;
+  max-width: 420px;
+  margin: 12vh auto;
+  padding: 20px;
+  line-height: 1.55;
+  color: #10344e;
+}
+
+.event-entry > strong {
+  color: #075eac;
+  font-size: 19px;
+}
+
+.event-entry > p {
+  margin: 0;
+}
+
+.event-entry > section {
+  background: #fff1d7;
+  color: #673600;
+  padding: 14px;
+  border-left: 4px solid #b15b00;
+}
+
+.event-entry > button {
+  min-height: 48px;
+  color: white;
+  background: #075eac;
+  font-weight: 700;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
 .race-tabs {
   align-self: stretch;
   display: flex;
@@ -1731,7 +1769,13 @@ select:focus-visible {
   display: none;
 }
 
+.race-tabs small i {
+  font-style: normal;
+}
+
 .race-tabs button {
+  flex: none;
+  white-space: nowrap;
   position: relative;
   min-width: 58px;
   display: grid;
@@ -1954,6 +1998,10 @@ select:focus-visible {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.start-sequence__signal .signal-compact {
+  display: none;
 }
 
 .start-sequence__signal small {
@@ -2760,6 +2808,13 @@ select:focus-visible {
   font-size: 9px;
 }
 
+.selected-mark .planned-leg {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #10344e;
+  font-variant-numeric: tabular-nums;
+}
+
 .selected-mark .selected-mark__navigation {
   color: #31546b;
   font-variant-numeric: tabular-nums;
@@ -3254,6 +3309,27 @@ select:focus-visible {
   box-shadow: 0 3px 12px rgba(9, 39, 62, 0.24);
   cursor: pointer;
   white-space: nowrap;
+}
+
+.mark-map-label > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  background: #113e64;
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.mark-map-label > i::before {
+  content: '';
+  position: absolute;
+  inset: -3px auto auto -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #113e64;
+  box-shadow: 0 0 0 2px white;
 }
 
 .mark-map-label > strong {
@@ -5061,6 +5137,29 @@ select:focus-visible {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   background: #f5f9fb;
   box-shadow: -15px 0 50px rgba(9, 39, 62, 0.25);
+}
+
+.log-drawer .channel-tabs button,
+.log-drawer .log-filter-row button,
+.log-drawer .log-filter-row select,
+.log-drawer .log-export button,
+.log-drawer > header button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.log-drawer .channel-tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.log-drawer .log-entry__meta {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log-drawer .log-entry p {
+  overflow-wrap: anywhere;
 }
 
 .log-drawer > header strong {
@@ -9922,18 +10021,55 @@ select:focus-visible {
     box-shadow: none;
   }
 
-  .race-tabs button:not(.is-active) small {
+  .map-weather {
+    min-width: 0;
+  }
+
+  .map-topbar__primary {
+    flex-shrink: 0;
+  }
+
+  .map-course-heading > strong {
+    flex: none;
+  }
+
+  .map-course-heading > strong > span,
+  .race-tabs small i {
     display: none;
   }
 
-  .race-tabs button.needs-attention {
+  .race-tabs button {
     min-width: 58px;
+    padding-inline: 6px;
+    line-height: 1.16;
+  }
+
+  .race-tabs small,
+  .race-tabs em {
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .race-tabs small {
+    color: #243e54;
   }
 
   .start-sequence {
-    grid-template-columns: 100px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px;
+    padding-inline: 6px;
   }
 
+  .start-sequence__signal .signal-compact {
+    display: block;
+    white-space: normal;
+    font-size: 11px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .start-sequence__signal:has(.signal-compact) strong,
+  .start-sequence__signal:has(.signal-compact) small,
   .start-sequence__signal > svg {
     display: none;
   }
@@ -9973,11 +10109,16 @@ select:focus-visible {
   .start-sequence__actions .postpone-button span,
   .start-sequence__actions .resume-button span {
     display: inline;
-    max-width: 42px;
-    overflow: hidden;
-    font-size: 9px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 5.4em;
+    font-size: 11px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .start-sequence__actions .postpone-button svg,
+  .start-sequence__actions .resume-button svg,
+  .map-primary-guidance {
+    display: none;
   }
 
   .signal-dialog-backdrop {
@@ -10140,7 +10281,7 @@ select:focus-visible {
     display: none;
   }
 
-  .map-weather .freshness,
+  .map-weather .freshness:not(.is-stale),
   .map-topbar__primary .eyebrow,
   .map-legend .map-legend-boats {
     display: none;
@@ -10156,8 +10297,9 @@ select:focus-visible {
     font-size: 14px;
   }
 
-  .map-primary-guidance {
+  .map-weather .freshness.is-stale {
     font-size: 10px;
+    padding: 0 3px;
   }
 
   .map-weather {
@@ -10307,6 +10449,7 @@ select:focus-visible {
   }
 
   .selected-mark--expanded {
+    z-index: 8;
     top: 8px;
     bottom: 60px;
     max-height: none;
@@ -10525,6 +10668,10 @@ select:focus-visible {
   .drawer-backdrop--map-visible > div {
     width: 100%;
     height: min(46dvh, 620px);
+  }
+
+  .drawer-backdrop--map-visible > div:has(.log-drawer) {
+    height: min(72dvh, 640px);
   }
 
   .log-drawer {
@@ -10919,6 +11066,22 @@ select:focus-visible {
 }
 
 @media (max-width: 340px) {
+  .app-header .brand-lockup > div:last-child {
+    display: none;
+  }
+
+  .start-sequence__clock strong {
+    font-size: 18px;
+  }
+
+  .start-sequence__signal strong {
+    font-size: 10px;
+  }
+
+  .start-sequence__actions {
+    gap: 4px;
+  }
+
   .wind-entry-measurements,
   .wind-entry-options {
     grid-template-columns: minmax(0, 1fr);

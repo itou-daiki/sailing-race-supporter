@@ -53,6 +53,7 @@ export interface WindObservation {
 }
 
 export interface CurrentObservation {
+  raceId?: string
   /** True bearing the water is flowing toward (set), not where it comes from. */
   directionDegrees: number
   speedKnots: number
@@ -63,6 +64,9 @@ export interface CurrentObservation {
 }
 
 export interface RaceDefinition {
+  courseRevision?: number
+  courseWindDirection?: number
+  courseWindSpeed?: number
   id: string
   raceAreaId?: string
   raceAreaName?: string

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { formatTrueBearing } from '../../shared/trueBearing'
 import type { OfficialAudioState } from '../audioDeviceClient'
 import type { CourseMark, RaceDefinition, RaceSignalAction, RaceSignalEvent } from '../domain'
 import {
@@ -157,7 +158,8 @@ export function StartSequence({
   const [audioTestedRaceId, setAudioTestedRaceId] = useState<string>()
   const [audioWorking, setAudioWorking] = useState(false)
   const [audioError, setAudioError] = useState<string>()
-  const [dialogAction, setDialogAction] = useState<RaceSignalAction>()
+  const [dialog, setDialog] = useState<{ raceId: string; action: RaceSignalAction }>()
+  const dialogAction = dialog?.raceId === raceId ? dialog.action : undefined
   const [reason, setReason] = useState('')
   const [targetSailNumbers, setTargetSailNumbers] = useState('')
   const [finishAt, setFinishAt] = useState('')
@@ -302,7 +304,7 @@ export function StartSequence({
   }
 
   const openSignalDialog = (action: RaceSignalAction) => {
-    setDialogAction(action)
+    setDialog({ raceId, action })
     setReason(DEFAULT_REASONS[action] ?? '')
     setTargetSailNumbers('')
     setFinishAt(marks.find((mark) => mark.status === 'confirmed')?.label ?? marks[0]?.label ?? '')
@@ -359,7 +361,7 @@ export function StartSequence({
     playedSignalsRef.current.add(signalKey(execution))
     if (audioArmed) playSignalPattern(execution.soundCount, execution.sound.includes('長音'))
     onSignalExecuted(execution)
-    setDialogAction(undefined)
+    setDialog(undefined)
   }
 
   const courseChangeComplete = dialogAction !== 'course-change' || (
@@ -408,6 +410,14 @@ export function StartSequence({
       <div className="start-sequence__signal">
         {held ? <CirclePause size={19} /> : <Flag size={19} />}
         <div>
+          {latestControlSignal?.action === 'course-change' && (
+            <b className="signal-compact">
+              C旗・{latestControlSignal.targetMarkLabel}<br />
+              {latestControlSignal.newBearing != null && formatTrueBearing(latestControlSignal.newBearing, { padInteger: 3 })}
+              {latestControlSignal.directionChange && (latestControlSignal.directionChange === 'port' ? ' 左' : ' 右')}
+              {latestControlSignal.lengthChange && (latestControlSignal.lengthChange === 'increase' ? ' 延長' : ' 短縮')}
+            </b>
+          )}
           <strong>{displayFlag}</strong>
           <small>{displayDetail}</small>
         </div>
@@ -455,11 +465,11 @@ export function StartSequence({
       </div>
 
       {dialogAction && createPortal(
-        <div className="signal-dialog-backdrop" role="presentation" onMouseDown={() => setDialogAction(undefined)}>
+        <div className="signal-dialog-backdrop" role="presentation" onMouseDown={() => setDialog(undefined)}>
           <div className="signal-dialog" role="dialog" aria-modal="true" aria-labelledby="signal-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
-              <div><span className="eyebrow">公式信号</span><strong id="signal-dialog-title">レース委員会の信号を確認</strong></div>
-              <button type="button" onClick={() => setDialogAction(undefined)} aria-label="閉じる"><X size={20} /></button>
+              <div><span className="eyebrow">公式信号・{raceNumber} {className}</span><strong id="signal-dialog-title">レース委員会の信号を確認</strong></div>
+              <button type="button" onClick={() => setDialog(undefined)} aria-label="閉じる"><X size={20} /></button>
             </header>
 
             {!['resume', 'general-recall-clear', 'abandon-clear', 'individual-recall-clear'].includes(dialogAction) && (
@@ -515,7 +525,7 @@ export function StartSequence({
             </div>
             {!audioArmed && <p className="signal-audio-warning"><AlertTriangle size={15} />この端末は公式音響ONではありません。記録は共有され、音はONの公式端末で実行されます。</p>}
             <footer>
-              <button type="button" className="secondary-button" onClick={() => setDialogAction(undefined)}>戻る</button>
+              <button type="button" className="secondary-button" onClick={() => setDialog(undefined)}>戻る</button>
               <button type="button" className="signal-execute-button" onClick={executeControlSignal} disabled={!canExecuteControlSignal || dialogAction === 'shorten' && !finishAt}>
                 <Bell size={17} /> 旗・音響を実行して記録
               </button>

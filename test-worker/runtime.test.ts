@@ -698,6 +698,17 @@ describe('Cloudflare Workers runtime integration', () => {
     expect(sequences).toEqual([...sequences].sort((left, right) => left - right))
     expect(new Set(sequences).size).toBe(sequences.length)
 
+    const logs = await exports.default.fetch(
+      `https://example.test/api/events/${eventId}/logs?raceId=${raceId}&category=mark&format=csv`,
+      { headers: { Cookie: `srs_session=${ownerToken}` } },
+    )
+    const filtered = await logs.text()
+    expect(logs.status).toBe(200)
+    expect(filtered).not.toContain('"wind"')
+    expect(filtered).toContain(`"${now}","mark"`)
+    expect(filtered).toContain('受信')
+    expect(filtered).toContain('コース第1版')
+
     const lastViewerSequence = sequences.at(-1)!
     viewerSocket.close(1000, 'temporary disconnect')
 
@@ -786,6 +797,26 @@ describe('Cloudflare Workers runtime integration', () => {
       env.DB.prepare('SELECT COUNT(*) AS count FROM mark_events WHERE id = ?').bind('runtime-realtime-mark-drop').first<{ count: number }>(),
     ])
     expect(persistence.map((row) => row?.count ?? 0)).toEqual([1, 2, 1])
+
+    const previous = new Date(Date.parse(now) - 120_000).toISOString()
+    const rejected = async (id: string, type: string, payload: Record<string, unknown>) => {
+      const result = nextWebSocketMatching(ownerSocket, (frame) => frame.id === id ||
+        (frame.event as { id?: string } | undefined)?.id === id)
+      ownerSocket.send(JSON.stringify({ id, type, raceId, clientTime: now, payload }))
+      expect(await result).toMatchObject({ type: 'error', code: 'HTTP_409', id })
+    }
+    const moved = { markId, status: 'moved', actual: [139.7602, 35.2511] }
+    await rejected('runtime-mark-old', 'mark', { ...moved, recordedAt: previous, courseRevision: 1 })
+    await rejected('runtime-mark-version', 'mark', { ...moved, recordedAt: now, courseRevision: 2 })
+    const firstSignal = nextWebSocketMatching(ownerSocket, (frame) =>
+      (frame.event as { id?: string } | undefined)?.id === 'runtime-go')
+    ownerSocket.send(JSON.stringify({
+      id: 'runtime-go', type: 'signal', raceId, clientTime: now, payload: { action: 'start', executedAt: now },
+    }))
+    await firstSignal
+    await rejected('runtime-old-ap', 'signal', { action: 'postpone', visualExecutedAt: previous })
+    expect(await env.DB.prepare('SELECT status FROM races WHERE id = ?').bind(raceId).first('status')).toBe('racing')
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM mark_events WHERE race_id = ?').bind(raceId).first('n')).toBe(1)
 
     reconnected.socket.close(1000, 'test complete')
     privateConnection.socket.close(1000, 'test complete')
