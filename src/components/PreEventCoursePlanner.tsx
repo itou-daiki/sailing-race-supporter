@@ -5,7 +5,7 @@ import {
   type LngLat,
   type SailingClass,
 } from '../domain'
-import { distanceMetres, estimatedCourseDurationMinutes, firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, STANDARD_START_TO_REFERENCE_POINT_METRES, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
+import { bearingDegrees, distanceMetres, estimatedCourseDurationMinutes, firstLegLengthMetresFromTotal, recommendedCourseLength, recommendedStartLine, STANDARD_START_TO_REFERENCE_POINT_METRES, totalLengthMetresFromFirstLeg, type CourseTemplate } from '../course'
 import { coursePresetForClass, coursePresetsForClass, normalizeCoursePresetCode, type CoursePresetCode } from '../../shared/coursePresets'
 import { DEFAULT_RACE_AREA_CENTER } from '../../shared/defaultRaceArea'
 import type { EventCreationPlan } from '../eventClient'
@@ -16,6 +16,9 @@ import { buildPreEventCourseMarks } from '../preEventCoursePlan'
 import { buildCourseFeatures } from '../mapCourseFeatures'
 import { assessCoastClearance, findCoastClearSignalPosition, type CoastClearanceAssessment } from '../coastClearance'
 import { buildSharedCourseUrl, sharedCourseFromHash, validPosition, type SharedCoursePayload } from '../courseShare'
+import { revisionLabel, useCourseRevision } from '../useCourseRevision'
+import { fixError, planningFix, useFixClock, useNavigationFix, type PlanningFix } from '../planningGps'
+import { WindComparison } from './WindComparison'
 import {
   WORLD_SAILING_TRAPEZOID_FINISH_DISTANCE_METRES,
   finishDistanceMode as inferFinishDistanceMode,
@@ -61,10 +64,50 @@ type NumericField = 'count' | 'direction' | 'speed' | 'minutes'
 
 type DistanceBasis = 'target-time' | 'wind-standard' | 'first-mark-distance'
 
-export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCoursePlannerProps) {
-  const [importedCourse] = useState(() => (
-    typeof window === 'undefined' ? undefined : sharedCourseFromHash(window.location.hash)
-  ))
+export function PreEventCoursePlanner(props: PreEventCoursePlannerProps) {
+  const [hash, setHash] = useState(() => typeof window === 'undefined' ? '' : window.location.hash)
+  const importedCourse = useMemo(() => sharedCourseFromHash(hash), [hash])
+  const dirty = useRef(false)
+  const trackChanges = useCallback((changed: boolean) => { dirty.current = changed }, [])
+  const [reset, setReset] = useState(0)
+  useEffect(() => {
+    const switchLink = () => {
+      const next = window.location.hash
+      if (next === hash) return
+      if (dirty.current && !window.confirm('未共有の変更を破棄して別のコースを開きますか？')) {
+        const url = new URL(window.location.href)
+        url.hash = hash
+        window.history.replaceState(window.history.state, '', url)
+        return
+      }
+      dirty.current = false
+      setHash(next)
+    }
+    window.addEventListener('hashchange', switchLink)
+    return () => window.removeEventListener('hashchange', switchLink)
+  }, [hash])
+  if (!importedCourse && new URLSearchParams(hash.slice(1)).has('course')) {
+    return (
+      <main className="invalid-course">
+        <h1>共有コースを開けません</h1>
+        <p role="alert">リンクが無効です。本部船にURLの再送を依頼してください。</p>
+        <a href="/">新しいコースを作る</a>
+      </main>
+    )
+  }
+  return <CourseEditor key={hash + ':' + reset} {...props} importedCourse={importedCourse} onDirtyChange={trackChanges} onReset={() => {
+    if (!dirty.current || window.confirm('未共有の変更を破棄して元の版に戻りますか？')) setReset(value => value + 1)
+  }} />
+}
+
+function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChange, onReset }: PreEventCoursePlannerProps & {
+  importedCourse?: SharedCoursePayload
+  onDirtyChange: (dirty: boolean) => void
+  onReset: () => void
+}) {
+  const [editingCopy, setEditingCopy] = useState(false)
+  const readOnly = Boolean(importedCourse) && !editingCopy
+  const [sharing, setSharing] = useState(false)
   const importedCourseCode = importedCourse
     ? normalizeCoursePresetCode(importedCourse.className, importedCourse.courseCode)
     : undefined
@@ -93,6 +136,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     if (valid) commit(valueAsNumber)
   }
   const [windDirection, setWindDirection] = useState(importedCourse?.windDirection ?? 350)
+  const [referenceWind, setReferenceWind] = useState(importedCourse?.referenceWindDirection ?? windDirection)
   const [windSpeed, setWindSpeed] = useState(importedCourse?.windSpeed ?? 8)
   const [participantCount, setParticipantCount] = useState(importedCourse?.participantCount ?? 30)
   const [distanceBasis, setDistanceBasis] = useState<DistanceBasis>(importedCourse?.distanceBasis ?? 'target-time')
@@ -141,7 +185,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       : recommendation.firstLegKilometres * 1_000,
   )))
   const [locationError, setLocationError] = useState<string>()
-  const [signalFix, setSignalFix] = useState<'pending' | { position: LngLat; accuracy: number }>()
+  const [signalFix, setSignalFix] = useState<'pending' | PlanningFix>()
   const signalRequest = useRef(0)
   const cancelSignalFix = useCallback(() => {
     // getCurrentPosition has no cancellation handle. Ignore late callbacks.
@@ -156,25 +200,21 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const [coastRetry, setCoastRetry] = useState(0)
   const [coastAdjustment, setCoastAdjustment] = useState<string>()
   const [relocatingCourse, setRelocatingCourse] = useState(false)
-  const [currentPosition, setCurrentPosition] = useState<LngLat>()
-  const [currentPositionAccuracy, setCurrentPositionAccuracy] = useState<number>()
   const [localMarkPositions, setLocalMarkPositions] = useState<Record<string, LngLat>>(() => {
     if (!importedCourse || !importedCourseCode) return storedMarkPositions()
     // Older links also included planned targets. Only retain actual overrides.
     const original = buildPreEventCourseMarks({ ...importedCourse, participantCount })
     return Object.fromEntries(original.flatMap(({ shortLabel, target }) => {
       const recorded = importedCourse.marks[shortLabel]
-      if (!recorded || distanceMetres(recorded, target) < 0.01) return []
+      if (!recorded || (!importedCourse.revision && distanceMetres(recorded, target) < 0.01)) return []
       return [[`${importedCourseCode}:${shortLabel}`, recorded]]
     }))
   })
   const [selectedMarkId, setSelectedMarkId] = useState<string>()
   const [navigationMarkId, setNavigationMarkId] = useState<string>()
-  const [shareStatus, setShareStatus] = useState('')
+  const [shareResult, setShareResult] = useState<{ layout: string; message: string }>()
   const [storageError, setStorageError] = useState(false)
   const coastRequestRef = useRef(0)
-  const automaticAdjustmentKeyRef = useRef<string | undefined>(undefined)
-  const invalidLink = !importedCourse && typeof window !== 'undefined' && new URLSearchParams(window.location.hash.slice(1)).has('course')
   const longitudeValid = longitude.trim() !== '' && Math.abs(Number(longitude)) <= 180
   const latitudeValid = latitude.trim() !== '' && Math.abs(Number(latitude)) <= 85
   const inputError = drafts.count !== undefined ? '参加艇数は1〜300の整数で入力してください。'
@@ -224,6 +264,11 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const navigationMark = marks.find((mark) => mark.id === navigationMarkId)
   const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
+  const reading = useNavigationFix(navigationActive ? navigationMarkId : undefined)
+  const now = useFixClock(Boolean(reading?.fix || signalFix))
+  const signalError = signalFix && signalFix !== 'pending' ? fixError(signalFix, now) : undefined
+  const navigationError = reading?.fix ? fixError(reading.fix, now) : reading?.error
+  const currentPosition = navigationError ? undefined : reading?.fix?.position
   const navigationDistanceMetres = currentPosition && navigationMark
     ? distanceMetres(currentPosition, navigationMark.actual ?? navigationMark.target)
     : undefined
@@ -284,8 +329,17 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       finishDistanceMetres,
     )
     : undefined
-  const canShareCourse = signalFix === undefined && settingsValid && !relocatingCourse && !firstLegLengthHasPendingChanges
-  const canIssueEvent = canShareCourse && coastClearance.status === 'safe'
+  const layout = JSON.stringify([plan, referenceWind, distanceBasis, marks.map(mark => mark.actual)])
+  const shareStatus = shareResult?.layout === layout ? shareResult.message : ''
+  const [initialLayout] = useState(layout)
+  const revision = useCourseRevision(importedCourse?.revision, layout)
+  const changed = !readOnly && !revision.current && (Boolean(revision.previous) || initialLayout !== layout)
+  useEffect(() => {
+    onDirtyChange(!readOnly && (changed || !settingsValid || firstLegLengthHasPendingChanges))
+  }, [changed, onDirtyChange, firstLegLengthHasPendingChanges, readOnly, settingsValid])
+  const canShareCourse = !sharing && signalFix === undefined && settingsValid && !relocatingCourse
+    && (readOnly ? !revision.newer : !firstLegLengthHasPendingChanges)
+  const canIssueEvent = !readOnly && canShareCourse && coastClearance.status === 'safe'
 
   const setRecommendedCourseLength = (nextRecommendation: ReturnType<typeof recommendedCourseLength>) => {
     const nextFirstLegMetres = nextRecommendation.firstLegKilometres * 1_000
@@ -375,25 +429,24 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     const fail = (error?: GeolocationPositionError) => {
       if (request !== signalRequest.current) return
       cancelSignalFix()
-      setCurrentPosition(undefined)
-      setCurrentPositionAccuracy(undefined)
       setLocationError(error?.code === 1
         ? '位置情報が許可されていません。地図または緯度・経度で位置を指定できます。'
         : '現在地を取得できません。緯度・経度を直接入力してください。')
     }
     try {
       navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
+        (position) => {
           if (request !== signalRequest.current) return
-          const next: LngLat = [coords.longitude, coords.latitude]
-          if (!validPosition(next) || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) {
-            fail()
+          const fix = planningFix(position)
+          if (!fix) return fail()
+          const error = fixError(fix, Date.now())
+          if (error) {
+            cancelSignalFix()
+            setLocationError(error)
             return
           }
-          setCurrentPosition(next)
-          setCurrentPositionAccuracy(coords.accuracy)
           setLocationError(undefined)
-          setSignalFix({ position: next, accuracy: coords.accuracy })
+          setSignalFix(fix)
         },
         fail,
         { enableHighAccuracy: true, timeout: 12_000 },
@@ -442,29 +495,6 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   }, [courseGeometryAtSignalPosition, coursePathKey, hasRecordings, firstLegLengthHasPendingChanges, settingsValid, signalPosition, relocatingCourse, setSignalPosition])
 
   useEffect(() => {
-    if (!navigator.geolocation) {
-      window.queueMicrotask(() => setLocationError('位置情報を利用できません。地図または緯度・経度で位置を指定できます。'))
-      return
-    }
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        setCurrentPosition([position.coords.longitude, position.coords.latitude])
-        setCurrentPositionAccuracy(position.coords.accuracy)
-        setLocationError(undefined)
-      },
-      (error) => {
-        setCurrentPosition(undefined)
-        setCurrentPositionAccuracy(undefined)
-        setLocationError(error.code === error.PERMISSION_DENIED
-          ? '位置情報が許可されていません。地図または緯度・経度で位置を指定できます。'
-          : '現在地を取得できません。緯度・経度を直接入力してください。')
-      },
-      { enableHighAccuracy: true, maximumAge: 3_000, timeout: 15_000 },
-    )
-    return () => navigator.geolocation.clearWatch(watchId)
-  }, [])
-
-  useEffect(() => {
     // Opening a shared layout must never replace this device's recorded positions.
     if (importedCourse) return
     try {
@@ -476,10 +506,10 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
   }, [localMarkPositions, importedCourse])
 
   useEffect(() => {
-    if (!shareStatus) return
-    const timer = window.setTimeout(() => setShareStatus(''), 5000)
+    if (!shareResult) return
+    const timer = window.setTimeout(() => setShareResult(undefined), 5000)
     return () => window.clearTimeout(timer)
-  }, [shareStatus])
+  }, [shareResult])
 
   useEffect(() => {
     const requestId = ++coastRequestRef.current
@@ -497,18 +527,19 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
     return () => window.clearTimeout(timer)
   }, [coursePath, coursePathKey, coastPoints, settingsValid, firstLegLengthHasPendingChanges, coastRetry])
 
-  useEffect(() => {
-    if (hasRecordings || coastClearance.status !== 'unsafe' || !settingsValid || firstLegLengthHasPendingChanges || relocatingCourse) return
-    const adjustmentKey = [signalPosition.join(','), selectedPreset.code, windDirection, courseLengthMetres, lowerGate, finishLineMode, finishDistanceMetres].join('|')
-    if (automaticAdjustmentKeyRef.current === adjustmentKey) return
-    automaticAdjustmentKeyRef.current = adjustmentKey
-    void relocateCourseOffshore()
-  }, [coastClearance.status, hasRecordings, courseLengthMetres, finishDistanceMetres, finishLineMode, lowerGate, settingsValid, firstLegLengthHasPendingChanges, signalPosition, relocateCourseOffshore, relocatingCourse, selectedPreset.code, windDirection])
-
-  const plannerNotice = importedCourse ? '共有コースを表示中。変更はこの画面でのみ有効です。'
-    : invalidLink ? '共有リンクが無効です。初期設定を表示しています。'
-    : storageError ? '端末に保存できません。記録はこの画面でのみ有効です。'
-    : '艇種と参加艇数を決めてコースを作ります。共有時は本部船とマークの座標を含みます。'
+  const receivedLabel = importedCourse?.revision ? revisionLabel(importedCourse.revision) : '版番号なし'
+  const receivedNotice = revision.newer
+    ? `${receivedLabel}・旧版（この端末で第${revision.newer}版を確認済み）`
+    : `${receivedLabel}・閲覧専用（自動更新なし）`
+  const plannerNotice = inputError
+    || (firstLegLengthHasPendingChanges && '「風・長さ」で距離を確認し、全マークに反映してください。')
+    || (revision.current && `${revisionLabel(revision.current)}・${shareStatus || '共有用リンク作成済み'}`)
+    || shareStatus
+    || (changed && revision.previous && `${revisionLabel(revision.previous)} から変更・未共有`)
+    || (editingCopy && 'コピーを編集中。元のリンクは変わりません。')
+    || (storageError && '端末に保存できません。記録はこの画面でのみ有効です。')
+    || (hasRecordings && '記録済みの位置を表示中。共有前に各マークを確認してください。')
+    || '艇種とコースを選び、風向を変えて比べます。共有時は本部船とマークの座標を含みます。'
 
   const coastClearanceDisplay = !settingsValid || firstLegLengthHasPendingChanges
     ? { status: 'unavailable' as const, label: '設定反映後に離岸距離を確認します' }
@@ -527,7 +558,12 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       setLocationError('現在地を取得してからマークを記録してください。')
       return
     }
-    if (selectedMark.actual && !window.confirm(`マーク${selectedMark.shortLabel}の記録を現在地で上書きしますか？`)) return
+    if (readOnly || !reading?.fix || fixError(reading.fix)) return
+    const difference = Math.round(distanceMetres(currentPosition, selectedMark.target))
+    if ((selectedMark.actual || difference > 1000) && !window.confirm(
+      `${selectedMark.shortLabel}の予定位置から${difference.toLocaleString('ja-JP')} mです。現在地で${selectedMark.actual ? '上書き' : '記録'}しますか？`,
+    )) return
+    if (fixError(reading.fix)) return
     setLocalMarkPositions((current) => ({
       ...current,
       [`${selectedPreset.code}:${selectedMark.shortLabel}`]: currentPosition,
@@ -545,12 +581,16 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
 
   const shareConfiguredCourse = async () => {
     if (!canShareCourse) return
-    const payload: SharedCoursePayload = {
+    const recorded = marks.filter(mark => mark.actual).map(mark => mark.shortLabel)
+    if (recorded.length && !window.confirm(`${recorded.join('・')} の記録座標を含めて共有しますか？\n予定位置と記録位置を確認してください。`)) return
+    const payload: SharedCoursePayload = readOnly && importedCourse ? importedCourse : {
       version: 1,
+      revision: revision.nextRevision(),
       className,
       courseCode: selectedPreset.code,
       signalBoatPosition: plan.signalBoatPosition,
       windDirection,
+      referenceWindDirection: referenceWind === windDirection ? undefined : referenceWind,
       windSpeed,
       lowerGate,
       finishLineMode,
@@ -562,13 +602,12 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
       marks: Object.fromEntries(marks.flatMap((mark) => mark.actual ? [[mark.shortLabel, mark.actual]] : [])),
     }
     const url = buildSharedCourseUrl(window.location.href, payload)
+    setSharing(true)
     try {
       if (navigator.share) {
-        await navigator.share({ title: `${selectedPreset.displayCode} コース設定`, text: 'Sailing Race Supporter コース設定', url })
-        setShareStatus('設定コースを共有しました。')
-        return
-      }
-      if (navigator.clipboard) await navigator.clipboard.writeText(url)
+        const version = payload.revision ? revisionLabel(payload.revision) : '版番号なし'
+        await navigator.share({ title: `${selectedPreset.displayCode} コース設定`, text: `${className}・${selectedPreset.displayCode} 風向 ${windDirection}°T ／ ${version}`, url })
+      } else if (navigator.clipboard) await navigator.clipboard.writeText(url)
       else {
         const textarea = document.createElement('textarea')
         textarea.value = url
@@ -582,10 +621,13 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
           textarea.remove()
         }
       }
-      setShareStatus('設定コースの共有URLをコピーしました。')
+      if (!readOnly && payload.revision) revision.shared(payload.revision)
+      setShareResult({ layout, message: typeof navigator.share === 'function' ? '共有操作が完了しました。' : '共有URLをコピーしました。' })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
-      setShareStatus('共有できませんでした。もう一度お試しください。')
+      setShareResult({ layout, message: '共有できませんでした。もう一度お試しください。' })
+    } finally {
+      setSharing(false)
     }
   }
 
@@ -605,13 +647,13 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
 
       <section className="pre-event-intro">
         <div>
-          <strong role="status" className={inputError ? 'is-error' : ''}>
-            {inputError || (firstLegLengthHasPendingChanges
-              ? '「風・長さ」で距離を確認し、全マークに反映してください。'
-              : shareStatus || plannerNotice)}
+          <strong role="status" className={inputError || (readOnly && revision.newer) ? 'is-error' : ''}>
+            {readOnly ? [receivedNotice, shareStatus].filter(Boolean).join(' ') : plannerNotice}
           </strong>
-          <small>現在地を使わずに配置を試せます。地図でマークを選ぶと、座標の確認と現在地からの案内ができます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
+          <small>{readOnly ? '自動更新されません。本部船と版を照合してください。' : '現在地を使わずに配置を試せます。マークを選ぶと座標と案内を確認できます。'}{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
         </div>
+        {readOnly && <button type="button" onClick={() => setEditingCopy(true)}>コピーを編集</button>}
+        {editingCopy && <button type="button" onClick={onReset}>元の版に戻る</button>}
       </section>
 
       <div className={`pre-event-workspace ${navigationMark ? 'is-navigating' : ''}`}>
@@ -627,9 +669,13 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               mark={selectedMark}
               navigationActive={navigationActive}
               navigationDistanceMetres={navigationActive ? navigationDistanceMetres : undefined}
-              currentPositionAccuracy={currentPositionAccuracy}
+              currentPositionAccuracy={currentPosition ? reading?.fix?.accuracy : undefined}
+              fixAgeSeconds={reading?.fix && Math.max(0, Math.floor((now - reading.fix.timestamp) / 1000))}
+              bearing={currentPosition && navigationDistanceMetres !== undefined && navigationDistanceMetres > (reading?.fix?.accuracy ?? 0)
+                ? bearingDegrees(currentPosition, selectedMark.actual ?? selectedMark.target) : undefined}
               hasCurrentPosition={Boolean(currentPosition)}
-              locationError={locationError}
+              readOnly={readOnly}
+              locationError={navigationError}
               temporary={Boolean(importedCourse)}
               onClose={() => {
                 setSelectedMarkId(undefined)
@@ -637,7 +683,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               }}
               onToggleNavigation={() => {
                 setNavigationMarkId(navigationActive ? undefined : selectedMark.id)
-                requestAnimationFrame(() => controlsRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+                requestAnimationFrame(() => controlsRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }))
               }}
               onRecordMark={recordSelectedMarkAtCurrentPosition}
               onClearRecordedMark={clearSelectedMarkPosition}
@@ -650,7 +696,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
             <button type="button" aria-current={mobileStep === 'wind' ? 'step' : undefined} className={mobileStep === 'wind' ? 'is-active' : ''} onClick={() => openMobileStep('wind')}><b aria-hidden="true">3</b><span><b>風・長さ</b><small>推奨値</small></span></button>
           </nav>
 
-          <section className={`pre-event-step-panel ${mobileStep === 'course' ? 'is-mobile-active' : ''}`} data-mobile-panel="course">
+          <fieldset disabled={readOnly} className={`pre-event-step-panel ${mobileStep === 'course' ? 'is-mobile-active' : ''}`} data-mobile-panel="course">
             <header><b>1</b><span><strong>艇種とコース</strong><small>参加艇数からスタートラインを計算</small></span></header>
             <div className="pre-event-field-grid">
               <label><span>艇種</span><select value={className} onChange={(event) => changeClass(event.target.value as SailingClass)}>{CLASS_PROFILES.map((profile) => <option key={profile.className}>{profile.className}</option>)}</select></label>
@@ -682,9 +728,9 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               />
             )}
             <p className="pre-event-course-summary"><strong>{finishLineMode === 'separate' ? '大会向け・独立フィニッシュ' : '練習向け・FIN艇不要'}</strong><span>{finishLineMode === 'separate' ? finishDistanceSupported ? `3マークから約${Math.round(finishDistanceMetres!)} m先にFIN–Fラインを設定します。` : '最終マークから独立したFIN–Fラインを設定します。' : 'RCから風下へFマークを置き、緑のフィニッシュラインを作ります。'}</span></p>
-          </section>
+          </fieldset>
 
-          <section className={`pre-event-step-panel ${mobileStep === 'position' ? 'is-mobile-active' : ''}`} data-mobile-panel="position">
+          <fieldset disabled={readOnly} className={`pre-event-step-panel ${mobileStep === 'position' ? 'is-mobile-active' : ''}`} data-mobile-panel="position">
             <header><b>2</b><span><strong>本部船の位置</strong><small>風上を向いて右側・スターボード端</small></span></header>
             {signalFix ? (
               <div className="signal-fix">
@@ -696,13 +742,16 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
                       <strong>本部船の候補位置（未反映）</strong>
                       <span>経度 {signalFix.position[0].toFixed(7)} ／ 緯度 {signalFix.position[1].toFixed(7)}</span>
                       <span>取得時の精度の目安 ±{Math.ceil(signalFix.accuracy)} m</span>
+                      {signalError && <strong className="pre-event-error">{signalError}</strong>}
                     </>
                   )}
                 </div>
                 <div className="signal-fix-actions">
                   <button type="button" autoFocus onClick={cancelSignalFix}>取り消す</button>
                   {signalFix !== 'pending' && (
-                    <button type="button" onClick={() => setSignalPosition(signalFix.position)}>この位置に変更</button>
+                    <button type="button" disabled={Boolean(signalError)} onClick={() => {
+                      if (!fixError(signalFix, Date.now())) setSignalPosition(signalFix.position)
+                    }}>この位置に変更</button>
                   )}
                 </div>
               </div>
@@ -728,9 +777,9 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               {coastClearance.status === 'unsafe' && !hasRecordings && !relocatingCourse && <button type="button" disabled={!canShareCourse} onClick={() => void relocateCourseOffshore()}>沖へ自動移動</button>}
             </div>
             {coastAdjustment && <p className="pre-event-coast-adjustment">{coastAdjustment}</p>}
-          </section>
+          </fieldset>
 
-          <section className={`pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind">
+          <fieldset disabled={readOnly} className={`pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind">
             <header><b>3</b><span><strong>風・長さ</strong><small>風が吹いてくる方向・真方位</small></span></header>
             <div className="pre-event-gate pre-event-distance-basis" role="radiogroup" aria-label="推奨距離の決め方">
               <span>距離の決め方</span>
@@ -743,6 +792,17 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
               <label><span>風速（kt）</span><input type="number" min="1" max="40" step="0.1" inputMode="decimal" aria-invalid={drafts.speed !== undefined} value={drafts.speed ?? windSpeed} onChange={(event) => changeNumber('speed', event.target, setWindSpeed)} /></label>
             </div>
             <label className="pre-event-wind-slider"><span><Wind size={15} />{formatWindSpeedDual(windSpeed)}</span><input type="range" min="1" max="40" step="0.1" value={windSpeed} onChange={(event) => changeNumber('speed', event.target, setWindSpeed)} /></label>
+            <WindComparison
+              reference={referenceWind}
+              plan={plan}
+              marks={marks}
+              readOnly={readOnly}
+              onChange={(wind) => {
+                setDrafts(current => ({ ...current, direction: undefined }))
+                setWindDirection(wind)
+              }}
+              onSetReference={() => setReferenceWind(windDirection)}
+            />
             <section className={`pre-event-distance-mode-card is-${distanceBasis}`} aria-label="選択した距離の決め方">
               {distanceBasis === 'target-time' && (
                 <>
@@ -799,7 +859,7 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
                     : `反映済み：${appliedDistanceBasis === 'target-time' ? '目標時間から' : appliedDistanceBasis === 'wind-standard' ? '風速の標準' : '1マーク距離を入力'}・1マーク ${Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m`}
               </p>
             </section>
-          </section>
+          </fieldset>
 
           <section className={`pre-event-result pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind-result">
             <span>現在地図に反映中の設定</span>
@@ -843,15 +903,15 @@ export function PreEventCoursePlanner({ onIssueEvent, onOpenEvents }: PreEventCo
           onMarkSelect={(mark) => {
             setSelectedMarkId(mark.id)
             if (navigationMarkId && navigationMarkId !== mark.id) setNavigationMarkId(undefined)
-            requestAnimationFrame(() => controlsRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+            requestAnimationFrame(() => controlsRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }))
           }}
-          onSignalBoatPositionChange={setSignalPosition}
+          onSignalBoatPositionChange={readOnly ? undefined : setSignalPosition}
         />
       </div>
 
       <footer className="pre-event-mobile-action">
         <span><small>{className}・{selectedPreset.displayCode}・見込み{estimatedRaceMinutes.toFixed(1)}分</small><strong>1マーク {Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
-        {firstLegLengthHasPendingChanges ? (
+        {firstLegLengthHasPendingChanges && !readOnly ? (
           <button
             type="button"
             className="pre-event-mobile-action__apply"

@@ -7,6 +7,7 @@ import { bearingDegrees } from '../course'
 import { buildCourseFeatures } from '../mapCourseFeatures'
 import { formatWindSpeedDual } from '../markWind'
 import { formatTrueBearing } from '../../shared/trueBearing'
+import { boxesOverlap, labelBox, placeMarkLabels, type LabelBox } from '../markLayout'
 
 interface CoursePreviewMapProps {
   marks: readonly CourseMark[]
@@ -20,25 +21,39 @@ interface CoursePreviewMapProps {
   selectedMarkId?: string
   navigationMarkId?: string
   onMarkSelect: (mark: CourseMark) => void
-  onSignalBoatPositionChange: (position: LngLat) => void
+  onSignalBoatPositionChange?: (position: LngLat) => void
 }
 
 function toLatLng(position: readonly number[]): L.LatLngTuple {
   return [position[1], position[0]]
 }
 
-interface LabelBox {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
-
-function boxesOverlap(first: LabelBox, second: LabelBox): boolean {
-  return first.left < second.right
-    && first.right > second.left
-    && first.top < second.bottom
-    && first.bottom > second.top
+function markLayout(map: LeafletMap, marks: readonly CourseMark[], editing: boolean) {
+  const canvas = map.getContainer()
+  const bounds = canvas.getBoundingClientRect()
+  const controls = canvas.parentElement?.querySelectorAll(
+    '.pre-event-map__clearance, .pre-event-map__edit-toggle, .pre-event-map__mark-picker, .pre-event-map__status, .pre-event-map__hint, .leaflet-control',
+  )
+  const reserved = Array.from(controls ?? []).flatMap(control => {
+    const box = control.getBoundingClientRect()
+    if (!box.width || !box.height) return []
+    return [{
+      left: box.left - bounds.left, right: box.right - bounds.left,
+      top: box.top - bounds.top, bottom: box.bottom - bounds.top,
+    }]
+  })
+  const anchors = marks.map(mark => {
+    const point = map.latLngToContainerPoint(toLatLng(mark.actual ?? mark.target))
+    const large = canvas.clientWidth > 520
+    const rc = mark.shortLabel === 'RC'
+    return {
+      x: point.x, y: point.y, fixed: rc && editing,
+      width: large && rc ? 64 : large && mark.shortLabel === 'FIN' ? 54 : 44,
+      height: large && rc ? 52 : 44,
+    }
+  })
+  const offsets = placeMarkLabels(anchors, canvas.clientWidth, canvas.clientHeight, reserved)
+  return { anchors, offsets, occupied: reserved.concat(anchors.map((anchor, i) => labelBox(anchor, offsets[i]))) }
 }
 
 function chooseLabelOffset(
@@ -46,7 +61,7 @@ function chooseLabelOffset(
   position: L.LatLngExpression,
   size: L.PointTuple,
   occupied: LabelBox[],
-): L.PointTuple {
+): L.PointTuple | undefined {
   const point = map.latLngToContainerPoint(position)
   const container = map.getContainer()
   const candidates: L.PointTuple[] = [
@@ -60,6 +75,12 @@ function chooseLabelOffset(
     [42, 22],
     [0, -38],
     [0, 38],
+    [-68, -42],
+    [68, -42],
+    [-68, 42],
+    [68, 42],
+    [0, -66],
+    [0, 66],
   ]
   const boxFor = ([offsetX, offsetY]: L.PointTuple): LabelBox => ({
     left: point.x + offsetX - size[0] / 2,
@@ -76,11 +97,8 @@ function chooseLabelOffset(
   const chosen = candidates.find((candidate) => {
     const box = boxFor(candidate)
     return inViewport(box) && occupied.every((other) => !boxesOverlap(box, other))
-  }) ?? candidates.reduce((best, candidate) => {
-    const score = occupied.filter((other) => boxesOverlap(boxFor(candidate), other)).length
-      + (inViewport(boxFor(candidate)) ? 0 : 100)
-    return score < best.score ? { candidate, score } : best
-  }, { candidate: candidates[0], score: Number.POSITIVE_INFINITY }).candidate
+  })
+  if (!chosen) return
   occupied.push(boxFor(chosen))
   return chosen
 }
@@ -145,6 +163,7 @@ export function CoursePreviewMap({
   const onPositionChangeRef = useRef(onSignalBoatPositionChange)
   const onMarkSelectRef = useRef(onMarkSelect)
   const [mapReady, setMapReady] = useState(false)
+  const [canvasWidth, setCanvasWidth] = useState(0)
   const [tileError, setTileError] = useState(false)
   const [mapError, setMapError] = useState(false)
   const [editingSignalBoat, setEditingSignalBoat] = useState(false)
@@ -176,6 +195,9 @@ export function CoursePreviewMap({
         scrollWheelZoom: true,
         touchZoom: true,
         zoom: 13.25,
+        // A link switch can remove the map while Leaflet's delayed CSS
+        // zoom completion is still trying to position its old map pane.
+        zoomAnimation: false,
         zoomControl: false,
         zoomSnap: 0.25,
       })
@@ -188,7 +210,13 @@ export function CoursePreviewMap({
       }).on('loading', () => setTileError(false))
         .on('tileerror', () => setTileError(true))
         .addTo(map)
-      L.control.zoom({ position: containerRef.current.clientWidth <= 520 ? 'topright' : 'bottomright' }).addTo(map)
+      const zoomControl = L.control.zoom({ position: window.innerWidth <= 520 ? 'topright' : 'bottomright' }).addTo(map)
+      map.on('resize', () => {
+        const position = window.innerWidth <= 520 ? 'topright' : 'bottomright'
+        if (zoomControl.getPosition() !== position) zoomControl.setPosition(position)
+        setCanvasWidth(map.getContainer().clientWidth)
+      })
+      L.control.scale({ imperial: false, maxWidth: 84 }).addTo(map)
       L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map)
       courseLayerRef.current = L.layerGroup().addTo(map)
       markerLayerRef.current = L.layerGroup().addTo(map)
@@ -196,6 +224,7 @@ export function CoursePreviewMap({
       frame = window.requestAnimationFrame(() => {
         if (!active) return
         map.invalidateSize(false)
+        setCanvasWidth(map.getContainer().clientWidth)
         setMapReady(true)
       })
     } catch {
@@ -226,17 +255,7 @@ export function CoursePreviewMap({
       const compactMap = map.getContainer().clientWidth <= 520
       const simplifiedMap = compactMap && (Boolean(navigationMarkId) || map.getZoom() < 14.25)
       const compactLabels = compactMap && map.getZoom() < 14.5
-      const occupiedLabels: LabelBox[] = marks.map((mark) => {
-        const point = map.latLngToContainerPoint(toLatLng(mark.actual ?? mark.target))
-        const width = mark.shortLabel === 'RC' ? 62 : mark.shortLabel === 'FIN' ? 50 : 40
-        const height = mark.shortLabel === 'RC' ? 50 : 40
-        return {
-          left: point.x - width / 2 - 4,
-          top: point.y - height / 2 - 4,
-          right: point.x + width / 2 + 4,
-          bottom: point.y + height / 2 + 4,
-        }
-      })
+      const occupiedLabels = markLayout(map, marks, editingSignalBoat).occupied
       features.startLine.features.forEach((feature) => {
         const positions = feature.geometry.coordinates.map(toLatLng)
         L.polyline(positions, { color: '#ffffff', weight: 9, opacity: 0.96, interactive: false }).addTo(layer)
@@ -279,6 +298,7 @@ export function CoursePreviewMap({
         const size: L.PointTuple = compactLabels ? [78, 24] : [120, 28]
         const label = compactLabels ? feature.properties?.compactLabel : feature.properties?.label
         const offset = chooseLabelOffset(map, position, size, occupiedLabels)
+        if (!offset) return
         L.marker(position, {
           icon: textIcon(`pre-event-course-label is-distance${compactLabels ? ' is-compact' : ''}`, String(label ?? ''), size, offset),
           interactive: false,
@@ -290,6 +310,7 @@ export function CoursePreviewMap({
         const position = toLatLng(feature.geometry.coordinates)
         const size: L.PointTuple = [58, 22]
         const offset = chooseLabelOffset(map, position, size, occupiedLabels)
+        if (!offset) return
         L.marker(position, {
           icon: textIcon('pre-event-course-label is-angle', String(feature.properties?.label ?? ''), size, offset),
           interactive: false,
@@ -299,60 +320,71 @@ export function CoursePreviewMap({
     }
 
     drawCourse()
-    map.on('zoomend', drawCourse)
+    map.on('moveend resize', drawCourse)
     return () => {
-      map.off('zoomend', drawCourse)
+      map.off('moveend resize', drawCourse)
       layer.clearLayers()
     }
-  }, [features, mapReady, marks, navigationMarkId])
+  }, [features, mapReady, marks, navigationMarkId, editingSignalBoat, tileError, coastClearance.label])
 
   useEffect(() => {
     const map = mapRef.current
     const layer = markerLayerRef.current
     if (!map || !layer || !mapReady) return
-    layer.clearLayers()
-    marks.forEach((mark) => {
-      const element = document.createElement('div')
-      element.className = `pre-event-map-mark ${mark.shortLabel === 'RC' ? 'is-signal-boat' : ''} ${mark.shortLabel === 'PIN' ? 'is-start-pin' : ''} ${mark.shortLabel === 'FIN' ? 'is-finish-boat' : ''} ${mark.shortLabel === 'F' ? 'is-finish-mark' : ''} ${mark.isGate ? 'is-gate' : ''} ${mark.shortLabel === 'RC' && editingSignalBoat ? 'is-editable' : ''} ${mark.actual ? 'is-recorded' : ''} ${mark.id === selectedMarkId ? 'is-selected' : ''} ${mark.id === navigationMarkId ? 'is-navigation-target' : ''} ${navigationMarkId && mark.id !== navigationMarkId ? 'is-navigation-muted' : ''}`
-      element.setAttribute('aria-label', mark.shortLabel === 'RC'
-        ? editingSignalBoat ? '本部船・押したままドラッグして移動' : '本部船・右端（移動ロック中）'
-        : mark.label)
-      const strong = document.createElement('strong')
-      strong.textContent = mark.shortLabel
-      const detail = document.createElement('span')
-      detail.textContent = markerDescription(mark, finishLineMode)
-      element.appendChild(strong)
-      element.appendChild(detail)
-      const signalBoat = mark.shortLabel === 'RC'
-      const compactMap = map.getContainer().clientWidth <= 520
-      const iconSize: L.PointTuple = compactMap ? [44, 44] : signalBoat ? [64, 52] : [44, 44]
-      const marker = L.marker(toLatLng(mark.actual ?? mark.target), {
-        autoPan: true,
-        draggable: signalBoat && editingSignalBoat,
-        // Keep RC reachable even if PIN overlaps its touch target at low zoom.
-        zIndexOffset: signalBoat && editingSignalBoat ? 1000 : 0,
-        icon: L.divIcon({
-          className: 'pre-event-leaflet-marker',
-          html: element.outerHTML,
-          iconAnchor: [iconSize[0] / 2, iconSize[1] / 2],
-          iconSize,
-        }),
-        keyboard: true,
-        alt: mark.label,
-        title: markerDescription(mark, finishLineMode),
-      }).addTo(layer)
-      marker.on('click', (event) => {
-        L.DomEvent.stopPropagation(event.originalEvent)
-        onMarkSelectRef.current(mark)
+    const drawMarkers = () => {
+      layer.clearLayers()
+      const { anchors, offsets } = markLayout(map, marks, editingSignalBoat)
+      marks.forEach((mark, index) => {
+        const element = document.createElement('div')
+        element.className = `pre-event-map-mark ${mark.shortLabel === 'RC' ? 'is-signal-boat' : ''} ${mark.shortLabel === 'PIN' ? 'is-start-pin' : ''} ${mark.shortLabel === 'FIN' ? 'is-finish-boat' : ''} ${mark.shortLabel === 'F' ? 'is-finish-mark' : ''} ${mark.isGate ? 'is-gate' : ''} ${mark.shortLabel === 'RC' && editingSignalBoat ? 'is-editable' : ''} ${mark.actual ? 'is-recorded' : ''} ${mark.id === selectedMarkId ? 'is-selected' : ''} ${mark.id === navigationMarkId ? 'is-navigation-target' : ''} ${navigationMarkId && mark.id !== navigationMarkId ? 'is-navigation-muted' : ''}`
+        element.setAttribute('aria-label', mark.shortLabel === 'RC'
+          ? editingSignalBoat ? '本部船・押したままドラッグして移動' : '本部船・右端（移動ロック中）'
+          : mark.label)
+        const strong = document.createElement('strong')
+        strong.textContent = mark.shortLabel
+        const detail = document.createElement('span')
+        detail.textContent = markerDescription(mark, finishLineMode)
+        element.appendChild(strong)
+        element.appendChild(detail)
+        const signalBoat = mark.shortLabel === 'RC'
+        const { width, height, x, y } = anchors[index]
+        const [dx, dy] = offsets[index]
+        const position = toLatLng(mark.actual ?? mark.target)
+        if (dx || dy) {
+          const end = map.containerPointToLatLng([x + dx, y + dy])
+          L.polyline([position, end], { color: '#173e59', weight: 1.5, interactive: false }).addTo(layer)
+          L.circleMarker(position, {
+            radius: 3.5, color: '#fff', weight: 1.5, fillColor: '#173e59', fillOpacity: 1, interactive: false,
+          }).addTo(layer)
+        }
+        const marker = L.marker(position, {
+          autoPan: true,
+          draggable: signalBoat && editingSignalBoat,
+          // Keep RC reachable even if PIN overlaps its touch target at low zoom.
+          zIndexOffset: signalBoat && editingSignalBoat ? 2000 : 1000,
+          icon: L.divIcon({
+            className: 'pre-event-leaflet-marker',
+            html: element.outerHTML,
+            iconAnchor: [width / 2 - dx, height / 2 - dy],
+            iconSize: [width, height],
+          }),
+          keyboard: true,
+          alt: mark.label,
+          title: markerDescription(mark, finishLineMode),
+        }).addTo(layer)
+        marker.on('click', (event) => {
+          L.DomEvent.stopPropagation(event.originalEvent)
+          onMarkSelectRef.current(mark)
+        })
+        if (signalBoat) marker.on('dragend', () => {
+          const next = marker.getLatLng()
+          marker.setLatLng(toLatLng(mark.actual ?? mark.target))
+          onPositionChangeRef.current?.([next.lng, next.lat])
+        })
       })
-      if (signalBoat) marker.on('dragend', () => {
-        const next = marker.getLatLng()
-        marker.setLatLng(toLatLng(mark.actual ?? mark.target))
-        onPositionChangeRef.current([next.lng, next.lat])
-      })
-    })
+    }
 
-    const positionKey = marks.map((mark) => (mark.actual ?? mark.target).map((value) => value.toFixed(7)).join(',')).join('|')
+    const positionKey = canvasWidth + ':' + marks.map((mark) => (mark.actual ?? mark.target).map((value) => value.toFixed(7)).join(',')).join('|')
     if (navigationMarkId && marks.some((mark) => mark.id === navigationMarkId)) {
       // Navigation zooms to a single mark. Refit the course once it ends.
       fittedMarkPositionsRef.current = ''
@@ -362,17 +394,19 @@ export function CoursePreviewMap({
       fittedMarkPositionsRef.current = positionKey
       const bounds = L.latLngBounds(marks.map((mark) => toLatLng(mark.actual ?? mark.target)))
       if (bounds.isValid()) map.fitBounds(bounds, {
-        animate: true,
-        duration: 0.25,
+        animate: false,
         maxZoom: 15,
-        paddingBottomRight: map.getContainer().clientWidth <= 520 ? [48, 54] : [110, 100],
+        paddingBottomRight: map.getContainer().clientWidth <= 520 ? [48, 82] : [110, 100],
         paddingTopLeft: map.getContainer().clientWidth <= 520 ? [48, 62] : [110, 92],
       })
     }
+    drawMarkers()
+    map.on('moveend resize', drawMarkers)
     return () => {
+      map.off('moveend resize', drawMarkers)
       layer.clearLayers()
     }
-  }, [editingSignalBoat, finishLineMode, mapReady, marks, navigationMarkId, selectedMarkId])
+  }, [canvasWidth, editingSignalBoat, finishLineMode, mapReady, marks, navigationMarkId, selectedMarkId, tileError, coastClearance.label])
 
   useEffect(() => {
     const map = mapRef.current
@@ -402,7 +436,7 @@ export function CoursePreviewMap({
     // into one target. Navigation fits the device and destination separately.
     if (!bounds.isValid() || !bounds.pad(0.5).contains(toLatLng(currentPosition))) return
     bounds.extend(toLatLng(currentPosition))
-    map.fitBounds(bounds, { animate: true, duration: 0.3, maxZoom: 15, padding: [56, 64] })
+    map.fitBounds(bounds, { animate: false, maxZoom: 15, padding: [56, 64] })
   }, [currentPosition, mapReady, marks])
 
   useEffect(() => {
@@ -422,15 +456,14 @@ export function CoursePreviewMap({
       interactive: false,
     }).addTo(layer)
     if (!currentPosition) {
-      map.flyTo(target, Math.max(map.getZoom(), 15), { animate: true, duration: 0.35 })
+      map.setView(target, Math.max(map.getZoom(), 15), { animate: false })
       return
     }
     const current = toLatLng(currentPosition)
     L.polyline([current, target], { color: '#ffffff', weight: 7, opacity: 0.92, interactive: false }).addTo(layer)
     L.polyline([current, target], { color: '#087ee8', weight: 3, dashArray: '9 6', opacity: 0.95, interactive: false }).addTo(layer)
     map.fitBounds(L.latLngBounds([current, target]), {
-      animate: true,
-      duration: 0.35,
+      animate: false,
       maxZoom: 15.5,
       paddingTopLeft: [52, 52],
       paddingBottomRight: [52, 52],
@@ -438,7 +471,7 @@ export function CoursePreviewMap({
     return () => {
       layer.clearLayers()
     }
-  }, [currentPosition, mapReady, marks, navigationMarkId])
+  }, [canvasWidth, currentPosition, mapReady, marks, navigationMarkId])
 
   useEffect(() => {
     const map = mapRef.current
@@ -476,7 +509,7 @@ export function CoursePreviewMap({
       </div>
       {!navigationActive && (
         <>
-          <button
+          {onSignalBoatPositionChange && <button
             type="button"
             className={`pre-event-map__edit-toggle ${editingSignalBoat ? 'is-active' : ''}`}
             aria-pressed={editingSignalBoat}
@@ -484,7 +517,7 @@ export function CoursePreviewMap({
           >
             {editingSignalBoat ? <Check size={15} /> : <Move size={15} />}
             {editingSignalBoat ? '移動を完了' : '本部船の位置を変える'}
-          </button>
+          </button>}
           {editingSignalBoat && <p className="pre-event-map__hint">RCをドラッグして移動</p>}
           <select
             hidden={editingSignalBoat}

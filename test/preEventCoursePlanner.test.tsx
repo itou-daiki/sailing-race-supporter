@@ -24,7 +24,7 @@ describe('PreEventCoursePlanner mobile navigation', () => {
       render(<PreEventCoursePlanner onIssueEvent={vi.fn()} onOpenEvents={vi.fn()} />)
       const longitude = screen.getByLabelText('本部船の経度')
       const request = () => fireEvent.click(screen.getByRole('button', { name: 'スマホの現在地を使う' }))
-      const fix = { coords: { longitude: 140.4321, latitude: 35.6789, accuracy: 12 } } as GeolocationPosition
+      const fix = { timestamp: Date.now(), coords: { longitude: 140.4321, latitude: 35.6789, accuracy: 12 } } as GeolocationPosition
       request()
       fireEvent.change(longitude, { target: { value: '139.123' } })
       act(() => requests[0](fix))
@@ -93,8 +93,12 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     const issueButton = screen.getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
     expect(issueButton).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'この設定を全マークに反映' }))
-    await waitFor(() => expect(issueButton).toBeEnabled())
-    fireEvent.click(issueButton)
+    // After applying the distance the footer replaces the apply action.
+    // Wait for the asynchronous clearance check on that new button.
+    const footer = within(container.querySelector<HTMLElement>('.pre-event-mobile-action')!)
+    const issueAfterApply = footer.getByRole('button', { name: '大会URLを発行' })
+    await waitFor(() => expect(issueAfterApply).toBeEnabled(), { timeout: 10_000 })
+    fireEvent.click(issueAfterApply)
     expect(onIssueEvent).toHaveBeenCalledWith(expect.objectContaining({
       className: '470',
       courseCode: 'O2',

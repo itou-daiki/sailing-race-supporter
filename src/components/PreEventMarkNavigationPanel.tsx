@@ -1,5 +1,6 @@
 import { LocateFixed, MapPin, Navigation, Trash2, X } from 'lucide-react'
 import type { CourseMark } from '../domain'
+import { formatTrueBearing } from '../../shared/trueBearing'
 import { formatPositionDecimalMinutes, formatPositionDegreesMinutesSeconds } from '../coordinateEntry'
 
 interface PreEventMarkNavigationPanelProps {
@@ -7,9 +8,12 @@ interface PreEventMarkNavigationPanelProps {
   navigationActive: boolean
   navigationDistanceMetres?: number
   currentPositionAccuracy?: number
+  fixAgeSeconds?: number
+  bearing?: number
   hasCurrentPosition: boolean
   locationError?: string
   temporary?: boolean
+  readOnly?: boolean
   onClose: () => void
   onToggleNavigation: () => void
   onRecordMark: () => void
@@ -21,9 +25,12 @@ export function PreEventMarkNavigationPanel({
   navigationActive,
   navigationDistanceMetres,
   currentPositionAccuracy,
+  fixAgeSeconds,
+  bearing,
   hasCurrentPosition,
   locationError,
   temporary,
+  readOnly,
   onClose,
   onToggleNavigation,
   onRecordMark,
@@ -46,37 +53,38 @@ export function PreEventMarkNavigationPanel({
         <div className="pre-event-mark-panel__navigation" role="status">
           <Navigation size={19} />
           <span>
-            <small>このマークまで</small>
+            <small>{bearing !== undefined ? `目標方位 ${formatTrueBearing(bearing, { padInteger: 3 })}` : hasCurrentPosition && fixAgeSeconds !== undefined ? 'GPS誤差の範囲内' : 'このマークまで'}</small>
             <strong>{navigationDistanceMetres === undefined ? locationError ? '現在地を取得できません' : '現在地を取得中' : `あと ${Math.round(navigationDistanceMetres).toLocaleString('ja-JP')} m`}</strong>
           </span>
-          {currentPositionAccuracy !== undefined && <small>GPS ±{Math.round(currentPositionAccuracy)}m</small>}
+          {currentPositionAccuracy !== undefined && <small>GPS ±{Math.round(currentPositionAccuracy)}m{fixAgeSeconds !== undefined && <><br />{fixAgeSeconds > 5 && '遅延・'}{fixAgeSeconds}秒前</>}</small>}
         </div>
       )}
 
-      <p className="pre-event-mark-panel__coordinates">
-        <strong>{formatPositionDecimalMinutes(position)}</strong>
-        <small>ハンディGPS形式・度＋小数分（WGS 84）</small>
-        <span>{formatPositionDegreesMinutesSeconds(position)}</span>
-        <small>度・分・秒</small>
-      </p>
+      {navigationActive && !hasCurrentPosition && (
+        <small role="status" className="pre-event-mark-panel__location-help">{locationError || '位置情報を許可すると、現在地からの残り距離を表示します。'}</small>
+      )}
 
       <div className="pre-event-mark-panel__actions">
         <button type="button" className={navigationActive ? 'is-active' : ''} onClick={onToggleNavigation}>
           <Navigation size={16} />{navigationActive ? '案内を終了' : 'ここに行く'}
         </button>
-        <button type="button" disabled={!hasCurrentPosition} onClick={onRecordMark}>
+        {!readOnly && <button type="button" disabled={!hasCurrentPosition} onClick={onRecordMark}>
           <LocateFixed size={16} />現在地で打つ
-        </button>
-        {mark.actual && (
+        </button>}
+        {!readOnly && mark.actual && (
           <button type="button" className="is-danger" aria-label={temporary ? '共有コースの記録座標を削除' : '端末内の記録座標を削除'} onClick={onClearRecordedMark}>
             <Trash2 size={16} />
           </button>
         )}
       </div>
 
-      {navigationActive && !hasCurrentPosition && (
-        <small className="pre-event-mark-panel__location-help">{locationError || '位置情報を許可すると、現在地からの残り距離を表示します。'}</small>
-      )}
+      {!readOnly && !navigationActive && <small className="pre-event-mark-panel__location-help">「ここに行く」でGPSを使って案内・記録できます。</small>}
+      <p className="pre-event-mark-panel__coordinates">
+        <strong>{formatPositionDecimalMinutes(position)}</strong>
+        <small>ハンディGPS形式・度＋小数分（WGS 84）</small>
+        <span>{formatPositionDegreesMinutesSeconds(position)}</span>
+        <small>度・分・秒</small>
+      </p>
     </section>
   )
 }

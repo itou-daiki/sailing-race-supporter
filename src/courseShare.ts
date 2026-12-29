@@ -1,13 +1,15 @@
-import type { CoursePresetCode } from '../shared/coursePresets'
+import { normalizeCoursePresetCode, type CoursePresetCode } from '../shared/coursePresets'
 import type { LngLat, SailingClass } from './domain'
 import { isValidCustomFinishDistanceMetres } from '../shared/finishDistance'
 
 export interface SharedCoursePayload {
   version: 1
+  revision?: { series: string; number: number }
   className: SailingClass
   courseCode: CoursePresetCode
   signalBoatPosition: LngLat
   windDirection: number
+  referenceWindDirection?: number
   windSpeed: number
   lowerGate: boolean
   finishLineMode: 'separate' | 'shared-rc'
@@ -57,8 +59,15 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
       value.version !== 1
       || !value.className || !SAILING_CLASSES.has(value.className)
       || !value.courseCode || !COURSE_CODES.has(value.courseCode)
+      || (value.revision !== undefined && (
+        !value.revision || typeof value.revision.series !== 'string'
+        || !/^[A-F0-9]{8}$/u.test(value.revision.series)
+        || !Number.isSafeInteger(value.revision.number) || value.revision.number < 1
+        || normalizeCoursePresetCode(value.className, value.courseCode) !== value.courseCode
+      ))
       || !validPosition(value.signalBoatPosition)
       || typeof value.windDirection !== 'number' || !Number.isInteger(value.windDirection) || value.windDirection < 0 || value.windDirection >= 360
+      || (value.referenceWindDirection !== undefined && (!Number.isInteger(value.referenceWindDirection) || value.referenceWindDirection < 0 || value.referenceWindDirection >= 360))
       || typeof value.windSpeed !== 'number' || value.windSpeed < 1 || value.windSpeed > 40 || !Number.isInteger(value.windSpeed * 10)
       || typeof value.lowerGate !== 'boolean'
       || (value.finishLineMode !== 'separate' && value.finishLineMode !== 'shared-rc')
@@ -86,8 +95,8 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
 }
 
 export function sharedCourseFromHash(hash: string): SharedCoursePayload | undefined {
-  const encoded = new URLSearchParams(hash.replace(/^#/u, '')).get('course')
-  return encoded ? decodeSharedCourse(encoded) : undefined
+  const values = new URLSearchParams(hash.replace(/^#/u, '')).getAll('course')
+  return values.length === 1 ? decodeSharedCourse(values[0]) : undefined
 }
 
 export function buildSharedCourseUrl(baseUrl: string, payload: SharedCoursePayload): string {

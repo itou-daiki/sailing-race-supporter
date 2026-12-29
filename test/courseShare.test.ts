@@ -22,6 +22,17 @@ const payload: SharedCoursePayload = {
 }
 
 describe('course-only sharing', () => {
+  it('retains the comparison wind and revision across all true bearings and rejects invalid metadata', () => {
+    const revision = { series: 'DB5632C1', number: 2 }
+    for (let windDirection = 0; windDirection < 360; windDirection++) {
+      const value = { ...payload, revision, windDirection, referenceWindDirection: 359 - windDirection }
+      expect(decodeSharedCourse(encodeSharedCourse(value))).toEqual(value)
+    }
+    for (const bad of [{ number: 0 }, { number: 2.5 }, { series: 'invalid' }]) {
+      expect(decodeSharedCourse(encodeSharedCourse({ ...payload, revision: { ...revision, ...bad } }))).toBeUndefined()
+    }
+    expect(decodeSharedCourse(encodeSharedCourse({ ...payload, referenceWindDirection: 360 }))).toBeUndefined()
+  })
   it('round-trips all configured mark coordinates without an event record', () => {
     expect(decodeSharedCourse(encodeSharedCourse(payload))).toEqual(payload)
   })

@@ -281,20 +281,26 @@ select:focus-visible {
   overscroll-behavior: contain;
 }
 
-.pre-event-controls > section {
+.pre-event-controls > fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+
+.pre-event-controls > :is(section, fieldset) {
   padding: 6px 0 16px;
   background: var(--suite-surface);
   border-bottom: 1px solid var(--suite-line);
 }
 
-.pre-event-controls > section > header {
+.pre-event-controls > :is(section, fieldset) > header {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 9px;
 }
 
-.pre-event-controls > section > header > b {
+.pre-event-controls > :is(section, fieldset) > header > b {
   width: 27px;
   height: 27px;
   display: grid;
@@ -306,16 +312,16 @@ select:focus-visible {
   font-size: 13px;
 }
 
-.pre-event-controls > section > header > span {
+.pre-event-controls > :is(section, fieldset) > header > span {
   display: flex;
   flex-direction: column;
 }
 
-.pre-event-controls > section > header strong {
+.pre-event-controls > :is(section, fieldset) > header strong {
   font-size: 14px;
 }
 
-.pre-event-controls > section > header small {
+.pre-event-controls > :is(section, fieldset) > header small {
   color: var(--muted);
   font-size: 12px;
 }
@@ -1081,6 +1087,51 @@ select:focus-visible {
 .pre-event-map .leaflet-control-zoom a {
   color: #075f9f;
   border: 0;
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+
+.pre-event-map .leaflet-control-scale {
+  margin: 0 0 62px 10px;
+}
+
+.pre-event-map .leaflet-control-scale-line {
+  background: #fff;
+  color: #09273e;
+  border-color: currentColor;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pre-event-map .pre-event-map__mark-picker {
+  height: 44px;
+}
+
+.pre-event-mark-panel > header > button,
+.pre-event-mark-panel__actions button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.pre-event-mark-panel .pre-event-mark-panel__navigation small {
+  font-size: 13px;
+  color: #174f73;
+}
+
+.pre-event-mark-panel .pre-event-mark-panel__actions button {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.pre-event-mark-panel__actions button:only-child {
+  grid-column: 1 / -1;
+}
+
+.pre-event-mark-panel.is-navigating .pre-event-mark-panel__location-help {
+  font-size: 13px;
+  font-weight: 700;
+  color: #8a3800;
 }
 
 .pre-event-map .leaflet-control-attribution {
@@ -11205,11 +11256,11 @@ select:focus-visible {
     display: grid;
   }
 
-  .pre-event-controls > section > header {
+  .pre-event-controls > :is(section, fieldset) > header {
     margin-bottom: 8px;
   }
 
-  .pre-event-controls > section > header > b {
+  .pre-event-controls > :is(section, fieldset) > header > b {
     width: 25px;
     height: 25px;
   }
@@ -11348,11 +11399,23 @@ select:focus-visible {
   }
 
   .pre-event-workspace {
-    grid-template-rows: minmax(190px, 42%) minmax(0, 1fr);
+    grid-template-rows: minmax(264px, 42%) minmax(0, 1fr);
   }
 
   .pre-event-workspace.is-navigating {
-    grid-template-rows: minmax(250px, 58%) minmax(0, 1fr);
+    grid-template-rows: clamp(145px, 100% - 335px, 52%) minmax(0, 1fr);
+  }
+
+  .pre-event-shell:has(.pre-event-workspace.is-navigating) {
+    grid-template-rows: 56px auto minmax(0, 1fr);
+  }
+
+  .pre-event-shell:has(.pre-event-workspace.is-navigating) .pre-event-mobile-action {
+    display: none;
+  }
+
+  .pre-event-workspace.is-navigating .pre-event-controls {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .pre-event-mobile-action > span {
@@ -11613,11 +11676,11 @@ select:focus-visible {
 }
 
 .pre-event-header__actions,
-.pre-event-controls > section {
+.pre-event-controls > :is(section, fieldset) {
   flex-shrink: 0;
 }
 
-.pre-event-controls > section > header > b,
+.pre-event-controls > :is(section, fieldset) > header > b,
 .pre-event-mobile-tabs button > b {
   font-size: 15px;
   border-radius: 4px;
@@ -11721,7 +11784,101 @@ select:focus-visible {
 }
 
 .pre-event-map .pre-event-map__edit-toggle {
-  min-height: 42px;
+  min-height: 44px;
+}
+
+.invalid-course {
+  margin: 12vh auto;
+  max-width: 32rem;
+  padding: 1rem;
+  color: var(--suite-ink);
+}
+
+.pre-event-intro button {
+  margin-left: auto;
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  background: var(--suite-surface);
+  color: var(--suite-title);
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+.pre-event-intro:has(button) {
+  padding-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-adjust {
+  display: grid;
+  grid-template-columns: minmax(54px, 1fr) auto minmax(54px, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.wind-adjust button,
+.wind-change button {
+  min-height: 44px;
+  color: var(--suite-title);
+  background: var(--suite-tint);
+  border: 1px solid #8baecc;
+  border-radius: 5px;
+  padding: 0 9px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-change {
+  margin: 12px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-change strong {
+  font-size: 17px;
+  color: var(--suite-title);
+}
+
+.wind-change p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.wind-change table {
+  border-collapse: collapse;
+  width: 100%;
+  font-weight: 600;
+}
+
+.wind-change :is(th, td) {
+  border-bottom: 1px solid var(--suite-line);
+  padding: 6px 8px;
+  text-align: right;
+}
+
+.wind-change th:first-child {
+  text-align: left;
+}
+
+.wind-change thead {
+  background: var(--suite-tint);
+}
+
+.wind-change button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 620px) {
+  .pre-event-shell:has(.pre-event-intro button) {
+    grid-template-rows: 48px auto minmax(0, 1fr) 62px;
+  }
+
+  .pre-event-intro:has(button) {
+    display: flex;
+  }
 }
 
 @media (max-width: 900px) {
@@ -11834,6 +11991,11 @@ select:focus-visible {
 .pre-event-mark-panel__location-help,
 .pre-event-mark-panel__title small {
   font-size: 11px;
+}
+
+.pre-event-mark-panel .pre-event-mark-panel__coordinates {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .signal-fix {
