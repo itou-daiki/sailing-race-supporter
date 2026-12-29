@@ -17,8 +17,17 @@ function remember({ series, number }: Revision) {
   if (number > highestSeen(series)) deviceStorage.setItem(key(series), String(number))
 }
 
-export function revisionLabel(revision: Revision) {
-  return `${revision.series} 第${revision.number}版`
+// All crews read back the same wall time, even on devices in different zones.
+// Only the series and number determine ordering, never the sender's clock.
+const tokyo = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+export function revisionLabel(revision?: Revision) {
+  const id = revision ? `ID ${revision.series} 第${revision.number}版` : '版番号なし'
+  const time = revision?.createdAt ? `作成 ${tokyo.format(revision.createdAt)} JST` : '作成時刻不明'
+  return `${id}\n${time}`
 }
 
 // Only the original planning session advances a series. Editing a received
@@ -29,7 +38,10 @@ export function useCourseRevision(received: Revision | undefined, layout: string
   useEffect(() => {
     if (!received) return
     remember(received)
-    const update = () => setSeen(Math.max(received.number, highestSeen(received.series)))
+    const update = () => {
+      const highest = highestSeen(received.series)
+      setSeen(previous => Math.max(previous, highest))
+    }
     window.addEventListener('storage', update)
     window.addEventListener('pageshow', update)
     return () => {
@@ -41,10 +53,10 @@ export function useCourseRevision(received: Revision | undefined, layout: string
   function nextRevision(): Revision {
     if (last) {
       if (last.layout === layout) return last.revision
-      return { series: last.revision.series, number: last.revision.number + 1 }
+      return { series: last.revision.series, number: last.revision.number + 1, createdAt: Date.now() }
     }
     const series = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
-    return { series, number: 1 }
+    return { series, number: 1, createdAt: Date.now() }
   }
 
   function shared(revision: Revision) {

@@ -1,5 +1,5 @@
 import { AlertTriangle, Anchor, Check, CheckCircle2, LocateFixed, LogIn, RotateCcw, Sailboat, Share2, ShieldCheck, Wind } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   CLASS_PROFILES,
   type LngLat,
@@ -64,8 +64,41 @@ type NumericField = 'count' | 'direction' | 'speed' | 'minutes'
 
 type DistanceBasis = 'target-time' | 'wind-standard' | 'first-mark-distance'
 
+function subscribeNetwork(update: () => void) {
+  window.addEventListener('online', update)
+  window.addEventListener('offline', update)
+  return () => {
+    window.removeEventListener('online', update)
+    window.removeEventListener('offline', update)
+  }
+}
+
+function ReceivedCourseNotice({ course, newer, differentSeries, guiding, feedback }: {
+  course: SharedCoursePayload
+  newer?: number
+  differentSeries: boolean
+  guiding: boolean
+  feedback: string
+}) {
+  // Connectivity is only a hint. A static link never checks for updates.
+  const online = useSyncExternalStore(subscribeNetwork, () => navigator.onLine, () => true)
+  return (
+    <div role="status" className="received-course">
+      <strong>{online ? '閲覧専用' : 'オフライン'}・{revisionLabel(course.revision)}</strong>
+      {differentSeries && <strong className="is-error">前の図と別ID・版番号は比較不可</strong>}
+      <strong className={newer ? 'is-error' : 'received-course__notice'}>
+        {newer ? `旧版・第${newer}版を受信済み。設置保留`
+          : guiding ? '本部と手動照合・自動更新なし'
+          : '最新版未確認・本部と照合まで設置保留'}
+      </strong>
+      {feedback && <span>{feedback}</span>}
+    </div>
+  )
+}
+
 export function PreEventCoursePlanner(props: PreEventCoursePlannerProps) {
   const [hash, setHash] = useState(() => typeof window === 'undefined' ? '' : window.location.hash)
+  const [differentSeries, setDifferentSeries] = useState(false)
   const importedCourse = useMemo(() => sharedCourseFromHash(hash), [hash])
   const dirty = useRef(false)
   const trackChanges = useCallback((changed: boolean) => { dirty.current = changed }, [])
@@ -81,11 +114,15 @@ export function PreEventCoursePlanner(props: PreEventCoursePlannerProps) {
         return
       }
       dirty.current = false
+      const incoming = sharedCourseFromHash(next)
+      setDifferentSeries(Boolean(importedCourse?.revision && incoming?.revision
+        && importedCourse.className === incoming.className && importedCourse.courseCode === incoming.courseCode
+        && importedCourse.revision.series !== incoming.revision.series))
       setHash(next)
     }
     window.addEventListener('hashchange', switchLink)
     return () => window.removeEventListener('hashchange', switchLink)
-  }, [hash])
+  }, [hash, importedCourse])
   if (!importedCourse && new URLSearchParams(hash.slice(1)).has('course')) {
     return (
       <main className="invalid-course">
@@ -95,13 +132,14 @@ export function PreEventCoursePlanner(props: PreEventCoursePlannerProps) {
       </main>
     )
   }
-  return <CourseEditor key={hash + ':' + reset} {...props} importedCourse={importedCourse} onDirtyChange={trackChanges} onReset={() => {
+  return <CourseEditor key={hash + ':' + reset} {...props} importedCourse={importedCourse} differentSeries={differentSeries} onDirtyChange={trackChanges} onReset={() => {
     if (!dirty.current || window.confirm('未共有の変更を破棄して元の版に戻りますか？')) setReset(value => value + 1)
   }} />
 }
 
-function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChange, onReset }: PreEventCoursePlannerProps & {
+function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSeries, onDirtyChange, onReset }: PreEventCoursePlannerProps & {
   importedCourse?: SharedCoursePayload
+  differentSeries: boolean
   onDirtyChange: (dirty: boolean) => void
   onReset: () => void
 }) {
@@ -211,7 +249,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
     }))
   })
   const [selectedMarkId, setSelectedMarkId] = useState<string>()
-  const [navigationMarkId, setNavigationMarkId] = useState<string>()
+  const [requestedMarkId, setNavigationMarkId] = useState<string>()
   const [shareResult, setShareResult] = useState<{ layout: string; message: string }>()
   const [storageError, setStorageError] = useState(false)
   const coastRequestRef = useRef(0)
@@ -261,6 +299,10 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
     const recorded = localMarkPositions[`${selectedPreset.code}:${mark.shortLabel}`]
     return recorded ? { ...mark, actual: recorded } : mark
   }), [localMarkPositions, plan, selectedPreset.code])
+  const layout = JSON.stringify([plan, referenceWind, distanceBasis, marks.map(mark => mark.actual)])
+  const revision = useCourseRevision(importedCourse?.revision, layout)
+  const outdated = readOnly && Boolean(revision.newer)
+  const navigationMarkId = outdated ? undefined : requestedMarkId
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const navigationMark = marks.find((mark) => mark.id === navigationMarkId)
   const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
@@ -329,10 +371,8 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
       finishDistanceMetres,
     )
     : undefined
-  const layout = JSON.stringify([plan, referenceWind, distanceBasis, marks.map(mark => mark.actual)])
   const shareStatus = shareResult?.layout === layout ? shareResult.message : ''
   const [initialLayout] = useState(layout)
-  const revision = useCourseRevision(importedCourse?.revision, layout)
   const changed = !readOnly && !revision.current && (Boolean(revision.previous) || initialLayout !== layout)
   useEffect(() => {
     onDirtyChange(!readOnly && (changed || !settingsValid || firstLegLengthHasPendingChanges))
@@ -527,10 +567,6 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
     return () => window.clearTimeout(timer)
   }, [coursePath, coursePathKey, coastPoints, settingsValid, firstLegLengthHasPendingChanges, coastRetry])
 
-  const receivedLabel = importedCourse?.revision ? revisionLabel(importedCourse.revision) : '版番号なし'
-  const receivedNotice = revision.newer
-    ? `${receivedLabel}・旧版（この端末で第${revision.newer}版を確認済み）`
-    : `${receivedLabel}・閲覧専用（自動更新なし）`
   const plannerNotice = inputError
     || (firstLegLengthHasPendingChanges && '「風・長さ」で距離を確認し、全マークに反映してください。')
     || (revision.current && `${revisionLabel(revision.current)}・${shareStatus || '共有用リンク作成済み'}`)
@@ -605,7 +641,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
     setSharing(true)
     try {
       if (navigator.share) {
-        const version = payload.revision ? revisionLabel(payload.revision) : '版番号なし'
+        const version = revisionLabel(payload.revision)
         await navigator.share({ title: `${selectedPreset.displayCode} コース設定`, text: `${className}・${selectedPreset.displayCode} 風向 ${windDirection}°T ／ ${version}`, url })
       } else if (navigator.clipboard) await navigator.clipboard.writeText(url)
       else {
@@ -646,13 +682,20 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
       </header>
 
       <section className="pre-event-intro">
-        <div>
-          <strong role="status" className={inputError || (readOnly && revision.newer) ? 'is-error' : ''}>
-            {readOnly ? [receivedNotice, shareStatus].filter(Boolean).join(' ') : plannerNotice}
-          </strong>
-          <small>{readOnly ? '自動更新されません。本部船と版を照合してください。' : '現在地を使わずに配置を試せます。マークを選ぶと座標と案内を確認できます。'}{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
-        </div>
-        {readOnly && <button type="button" onClick={() => setEditingCopy(true)}>コピーを編集</button>}
+        {readOnly && importedCourse ? (
+          <>
+            <ReceivedCourseNotice course={importedCourse} newer={revision.newer} differentSeries={differentSeries} guiding={navigationActive} feedback={shareStatus} />
+            <button type="button" onClick={() => {
+              setNavigationMarkId(undefined)
+              setEditingCopy(true)
+            }}>コピーを編集</button>
+          </>
+        ) : (
+          <div>
+            <strong role="status" className={inputError ? 'is-error' : ''}>{plannerNotice}</strong>
+            <small>現在地を使わずに配置を試せます。マークを選ぶと座標と案内を確認できます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
+          </div>
+        )}
         {editingCopy && <button type="button" onClick={onReset}>元の版に戻る</button>}
       </section>
 
@@ -661,12 +704,14 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
           <div className="pre-event-mobile-overview" aria-label="現在の設定概要">
             <span><small>艇種・コース</small><strong>{className}・{selectedPreset.displayCode}</strong></span>
             <span><small>風</small><strong>{windDirection}°T・{windSpeed.toFixed(1)}kt</strong></span>
-            <span><small>1マーク距離</small><strong>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
+            <span><small>基準点→1マーク</small><strong>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
           </div>
 
           {selectedMark && (
             <PreEventMarkNavigationPanel
               mark={selectedMark}
+              committeeBoat={marks.find(mark => mark.shortLabel === 'RC')}
+              outdated={outdated}
               navigationActive={navigationActive}
               navigationDistanceMetres={navigationActive ? navigationDistanceMetres : undefined}
               currentPositionAccuracy={currentPosition ? reading?.fix?.accuracy : undefined}
@@ -842,7 +887,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
               )}
               <div className="pre-event-distance-mode-preview">
                 <span>{distanceBasis === 'target-time' ? `${targetMinutes}分からの計算案` : distanceBasis === 'wind-standard' ? `${className}・現在の風速による標準案` : '入力距離による計算案'}</span>
-                <strong>{proposedFirstLegMetres === undefined ? '入力を確認' : `1マーク ${Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')}m`}</strong>
+                <strong>{proposedFirstLegMetres === undefined ? '入力を確認' : `基準点→1マーク ${Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')}m`}</strong>
                 <small>{draftTotalLengthMetres === undefined || draftEstimatedRaceMinutes === undefined
                   ? '有効な値を入力すると、全体の距離と見込み時間を計算します。'
                   : `総航程 約${Math.round(draftTotalLengthMetres).toLocaleString('ja-JP')}m・見込み 約${draftEstimatedRaceMinutes.toFixed(1)}分`}</small>
@@ -864,7 +909,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, onDirtyChang
           <section className={`pre-event-result pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind-result">
             <span>現在地図に反映中の設定</span>
             <strong>約{estimatedRaceMinutes.toFixed(1)}分</strong>
-            <small>1マーク {Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m・推定総航程 {Math.round(enteredTotalMetres).toLocaleString('ja-JP')}m</small>
+            <small>基準点→1マーク {Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m・推定総航程 {Math.round(enteredTotalMetres).toLocaleString('ja-JP')}m</small>
             <dl className="pre-event-speed-breakdown" aria-label="推奨距離の計算内訳">
               <div><dt>クローズVMG</dt><dd>{recommendation.legSpeedsKnots.closeHauledVmg.toFixed(1)} kt <small>{Math.round(recommendation.legDistanceShare.closeHauled * 100)}%</small></dd></div>
               <div><dt>リーチ艇速</dt><dd>{recommendation.legSpeedsKnots.reach.toFixed(1)} kt <small>{Math.round(recommendation.legDistanceShare.reach * 100)}%</small></dd></div>

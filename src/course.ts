@@ -1,4 +1,5 @@
 import type { LngLat } from './domain'
+import { formatTrueBearing } from '../shared/trueBearing'
 export { estimatedCourseDurationMinutes, recommendedCourseLength } from '../shared/classPerformance.js'
 export {
   courseLegDivisor,
@@ -48,6 +49,14 @@ export function bearingDegrees(from: LngLat, to: LngLat): number {
 
 export function headingDifferenceDegrees(courseDegrees: number, targetBearingDegrees: number): number {
   return ((targetBearingDegrees - courseDegrees + 540) % 360) - 180
+}
+
+export function formatMarkOffset(from: LngLat, to: LngLat) {
+  const metres = distanceMetres(from, to)
+  return metres < 0.5 ? undefined : {
+    bearing: formatTrueBearing(bearingDegrees(from, to), { padInteger: 3 }),
+    distance: Math.round(metres).toLocaleString('ja-JP') + ' m',
+  }
 }
 
 export function estimateEtaSeconds(distance: number, speedKnots: number): number | undefined {

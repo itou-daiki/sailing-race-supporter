@@ -4,7 +4,7 @@ import { isValidCustomFinishDistanceMetres } from '../shared/finishDistance'
 
 export interface SharedCoursePayload {
   version: 1
-  revision?: { series: string; number: number }
+  revision?: { series: string; number: number; createdAt?: number }
   className: SailingClass
   courseCode: CoursePresetCode
   signalBoatPosition: LngLat
@@ -63,6 +63,10 @@ export function decodeSharedCourse(encoded: string): SharedCoursePayload | undef
         !value.revision || typeof value.revision.series !== 'string'
         || !/^[A-F0-9]{8}$/u.test(value.revision.series)
         || !Number.isSafeInteger(value.revision.number) || value.revision.number < 1
+        || (value.revision.createdAt !== undefined && (
+          !Number.isSafeInteger(value.revision.createdAt) || value.revision.createdAt <= 0
+          || value.revision.createdAt >= Date.UTC(10000, 0, 1, -9)
+        ))
         || normalizeCoursePresetCode(value.className, value.courseCode) !== value.courseCode
       ))
       || !validPosition(value.signalBoatPosition)

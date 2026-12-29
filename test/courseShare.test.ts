@@ -22,6 +22,16 @@ const payload: SharedCoursePayload = {
 }
 
 describe('course-only sharing', () => {
+  it('round-trips an optional creation instant and rejects invalid timestamps', () => {
+    const timed = (createdAt: number) => ({ ...payload, revision: { series: 'BCAA2581', number: 1, createdAt } })
+    for (const instant of [1, 1_800_000_000_000, 253402268399999]) {
+      expect(decodeSharedCourse(encodeSharedCourse(timed(instant)))).toEqual(timed(instant))
+    }
+    for (const instant of [-1, 0, 1.1, NaN, Number.MAX_SAFE_INTEGER]) {
+      expect(decodeSharedCourse(encodeSharedCourse(timed(instant)))).toBeUndefined()
+    }
+  })
+
   it('retains the comparison wind and revision across all true bearings and rejects invalid metadata', () => {
     const revision = { series: 'DB5632C1', number: 2 }
     for (let windDirection = 0; windDirection < 360; windDirection++) {

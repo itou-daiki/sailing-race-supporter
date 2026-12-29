@@ -172,7 +172,7 @@ select:focus-visible {
 
 .pre-event-shell {
   display: grid;
-  grid-template-rows: 64px 58px minmax(0, 1fr);
+  grid-template-rows: 64px minmax(58px, auto) minmax(0, 1fr);
   overflow: hidden;
   background: #eaf5fb;
 }
@@ -11811,6 +11811,46 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.received-course {
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.received-course__notice {
+  color: light-dark(#864200, #ffd59b);
+}
+
+.pre-event-mark-panel__reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding-block: 5px;
+  border-block: 1px solid #b5d4e9;
+  color: #123e60;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pre-event-mark-panel__reference b {
+  font-size: 15px;
+}
+
+.pre-event-mark-panel__reference span {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+}
+
+.pre-event-mark-panel__actions button:only-child:disabled {
+  color: #942b24;
+  border-color: #d3928e;
+  background: #fff2ef;
+  opacity: 1;
+}
+
 .wind-adjust {
   display: grid;
   grid-template-columns: minmax(54px, 1fr) auto minmax(54px, 1fr);
@@ -11881,6 +11921,18 @@ select:focus-visible {
   }
 }
 
+/* Leave the chart at full height. The header still offers sharing while
+   a small phone shows the received mark and its reference coordinates. */
+@media (max-width: 900px) and (orientation: portrait) and (max-height: 740px) {
+  .pre-event-shell:has(.received-course):has(.pre-event-mark-panel) {
+    grid-template-rows: 56px auto minmax(0, 1fr);
+  }
+
+  .pre-event-shell:has(.received-course):has(.pre-event-mark-panel) .pre-event-mobile-action {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .pre-event-header {
     gap: 6px;
@@ -11901,6 +11953,27 @@ select:focus-visible {
   .pre-event-intro strong {
     font-size: 12px;
     line-height: 1.4;
+  }
+
+  .pre-event-intro .received-course strong {
+    font-size: 13px;
+    white-space: pre-line;
+  }
+
+  @media (max-width: 374px) {
+    .pre-event-intro .received-course strong {
+      font-size: 12px;
+    }
+
+    .received-course + button {
+      width: 66px;
+      padding: 0 6px;
+      line-height: 1.35;
+    }
+
+    .pre-event-mark-panel__reference b {
+      font-size: 13px;
+    }
   }
 
   .pre-event-mobile-overview strong,

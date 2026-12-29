@@ -88,7 +88,7 @@ describe('PreEventCoursePlanner mobile navigation', () => {
 
     fireEvent.change(screen.getByRole('spinbutton', { name: '風速（kt）' }), { target: { value: '4' } })
     expect(screen.getByLabelText('現在の設定概要')).toHaveTextContent('350°T・4.0kt')
-    expect(screen.getByLabelText('現在の設定概要')).toHaveTextContent('1マーク距離')
+    expect(screen.getByLabelText('現在の設定概要')).toHaveTextContent('基準点→1マーク')
 
     const issueButton = screen.getAllByRole('button', { name: '大会URLを発行' }).at(-1)!
     expect(issueButton).toBeDisabled()
@@ -198,12 +198,12 @@ describe('PreEventCoursePlanner mobile navigation', () => {
 
     fireEvent.change(firstLegInput, { target: { value: '1500' } })
     expect(within(container).getByText('未反映です。上の反映ボタンを押すと地図と全マークが更新されます。')).toBeInTheDocument()
-    expect(within(container).getByLabelText('現在の設定概要')).not.toHaveTextContent('1マーク距離1,500m')
+    expect(within(container).getByLabelText('現在の設定概要')).not.toHaveTextContent('基準点→1マーク1,500m')
     expect(issueButton).toBeDisabled()
 
     fireEvent.click(within(container).getByRole('button', { name: 'この設定を全マークに反映' }))
     expect(within(container).queryByRole('button', { name: '変更を全マークに反映' })).not.toBeInTheDocument()
-    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent('1マーク距離1,500m')
+    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent('基準点→1マーク1,500m')
     expect(within(container).getByRole('region', { name: 'トラペゾイドの設標寸法' })).toHaveTextContent('1–41,500m')
     expect(within(container).getByRole('region', { name: 'トラペゾイドの設標寸法' })).toHaveTextContent('Start–493m')
     await waitFor(() => expect(issueButton).toBeEnabled())
@@ -219,7 +219,7 @@ describe('PreEventCoursePlanner mobile navigation', () => {
     const recommendation = recommendedCourseLength('470', 8, 50, 'O2')
     expect(within(container).getByRole('radio', { name: '目標時間から' })).toBeChecked()
     expect(within(container).queryByRole('spinbutton', { name: '1マークまでの距離（m）' })).not.toBeInTheDocument()
-    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent(`1マーク距離${Math.round(recommendation.firstLegKilometres * 1_000).toLocaleString('ja-JP')}m`)
+    expect(within(container).getByLabelText('現在の設定概要')).toHaveTextContent(`基準点→1マーク${Math.round(recommendation.firstLegKilometres * 1_000).toLocaleString('ja-JP')}m`)
   })
 
   it('shows total distance and expected race time before applying a 1-mark distance', () => {

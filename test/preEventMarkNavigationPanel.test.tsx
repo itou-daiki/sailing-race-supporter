@@ -13,6 +13,33 @@ const plannedMark = {
 }
 
 describe('PreEventMarkNavigationPanel', () => {
+  it('measures from the displayed RC to the displayed mark, including actual overrides and coincident points', () => {
+    const rc = { ...plannedMark, id: 'rc', shortLabel: 'RC', actual: [135, 0] as const }
+    const content = (lon: number) => (
+      <PreEventMarkNavigationPanel
+        mark={{ ...plannedMark, actual: [lon, 0] }}
+        committeeBoat={rc}
+        navigationActive={false}
+        hasCurrentPosition={false}
+        onClose={vi.fn()}
+        onToggleNavigation={vi.fn()}
+        onRecordMark={vi.fn()}
+        onClearRecordedMark={vi.fn()}
+      />
+    )
+    const { rerender } = render(content(135.01))
+    const check = screen.getByLabelText('本部船からの照合')
+    expect(check).toHaveTextContent('本部船 RC（記録）')
+    expect(check).toHaveTextContent('N0°00.0000′ E135°00.0000′')
+    expect(check).toHaveTextContent('090°T')
+    expect(check).toHaveTextContent('1,112 m')
+    rerender(content(134.99))
+    expect(check).toHaveTextContent('270°T')
+    rerender(content(135))
+    expect(check).toHaveTextContent('0 m')
+    expect(check).not.toHaveTextContent('°T')
+  })
+
   it('keeps navigation information outside the map with a clear remaining distance', () => {
     const onToggleNavigation = vi.fn()
     render(

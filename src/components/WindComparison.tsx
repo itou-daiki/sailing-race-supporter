@@ -1,19 +1,11 @@
 import { formatTrueBearing } from '../../shared/trueBearing'
-import { bearingDegrees, distanceMetres } from '../course'
-import type { CourseMark, LngLat } from '../domain'
+import { formatMarkOffset } from '../course'
+import type { CourseMark } from '../domain'
 import type { EventCreationPlan } from '../eventClient'
 import { buildPreEventCourseMarks } from '../preEventCoursePlan'
 
 function direction(degrees: number) {
   return formatTrueBearing(degrees, { padInteger: 3 })
-}
-
-function offsetFrom(from: LngLat, to: LngLat) {
-  const metres = distanceMetres(from, to)
-  return metres < 0.5 ? undefined : {
-    bearing: direction(bearingDegrees(from, to)),
-    distance: Math.round(metres).toLocaleString('ja-JP') + ' m',
-  }
 }
 
 interface WindComparisonProps {
@@ -43,7 +35,7 @@ export function WindComparison({ reference, plan, marks, onChange, onSetReferenc
             <thead><tr><th>マーク</th><th>真方位</th><th>距離</th></tr></thead>
             <tbody>
               {marks.map((mark, index) => {
-                const move = offsetFrom(baseline[index].target, mark.target)
+                const move = formatMarkOffset(baseline[index].target, mark.target)
                 return (
                   <tr key={mark.id}>
                     <th scope="row">{mark.shortLabel}{mark.actual && '（記録あり）'}</th>

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PreEventCoursePlanner } from '../src/components/PreEventCoursePlanner'
-import { sharedCourseFromHash } from '../src/courseShare'
+import { buildSharedCourseUrl, sharedCourseFromHash, type SharedCoursePayload } from '../src/courseShare'
 
 vi.mock('../src/coastClearance', () => ({
   assessCoastClearance: vi.fn().mockResolvedValue({ status: 'unavailable' }),
@@ -34,6 +34,106 @@ function openLink(url: string) {
 const button = (name: string) => screen.getByText(name, { selector: 'button' })
 const wind = () => screen.getByLabelText('風向（°T）')
 const setWind = (value: string) => fireEvent.change(wind(), { target: { value } })
+
+const shared: SharedCoursePayload = {
+  version: 1, className: 'ILCA 6', courseCode: 'L3', windDirection: 62, windSpeed: 8,
+  signalBoatPosition: [135.12345, 34.5678], lowerGate: true, finishLineMode: 'separate',
+  targetLengthMetres: 6690, targetMinutes: 50, distanceBasis: 'target-time', marks: {},
+}
+
+function selectMark(label: string) {
+  const picker = screen.getByLabelText('地図のマークを選ぶ')
+  const option = screen.getByRole('option', { name: new RegExp('^' + label + ' ') })
+  fireEvent.change(picker, { target: { value: option.getAttribute('value') } })
+}
+
+it('keeps the link creation time across reshares and never substitutes the time of opening', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-30T00:03:09Z'))
+  const links: ShareData[] = []
+  Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: ShareData) => links.push(data) })
+  planner()
+  const share = async () => {
+    await act(async () => { fireEvent.click(button('設定コースを共有')) })
+    return links.at(-1)!
+  }
+  const first = await share()
+  expect(first.text).toContain('2026/12/30 09:03:09 JST')
+  expect(screen.getByText(/第1版.*09:03:09 JST/)).toBeVisible()
+  vi.setSystemTime(new Date('2026-12-30T00:18:12Z'))
+  expect((await share()).url).toBe(first.url)
+  setWind('65')
+  const second = await share()
+  expect(second.text).toMatch(/第2版\s+作成 2026\/12\/30 09:18:12 JST/)
+  openLink(first.url!)
+  expect(screen.getByText(/第1版.*09:03:09 JST/)).toBeVisible()
+  openLink(buildSharedCourseUrl(window.location.href, shared))
+  expect(screen.getByText(/版番号なし.*作成時刻不明/)).toBeVisible()
+  expect(screen.getByText(/最新版未確認.*設置保留/)).toBeVisible()
+})
+
+it('holds on first receipt, never treats reconnect or a matching course name as proof and stops stale guidance', () => {
+  const watchPosition = vi.fn(() => 42)
+  const clearWatch = vi.fn()
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition, clearWatch } })
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const series = 'ABCD1234'
+  const first = buildSharedCourseUrl(window.location.href, { ...shared, revision: { series, number: 1 } })
+  openLink(first)
+  planner()
+  expect(screen.getByText(/ABCD1234 第1版.*作成時刻不明/)).toBeVisible()
+  expect(screen.getByText(/オフライン/)).toBeVisible()
+  expect(screen.getByText(/最新版未確認.*設置保留/)).toBeVisible()
+  online.mockReturnValue(true)
+  act(() => { window.dispatchEvent(new Event('online')) })
+  expect(screen.queryByText(/オフライン/)).toBeNull()
+  expect(screen.getByText(/最新版未確認.*設置保留/)).toBeVisible()
+  selectMark('1')
+  expect(watchPosition).not.toHaveBeenCalled()
+  expect(screen.getByText(/本部船.*予定/)).toBeVisible()
+  fireEvent.click(button('本部と照合済み・案内開始'))
+  expect(watchPosition).toHaveBeenCalledOnce()
+  const receive = (id: string) => act(() => {
+    window.localStorage.setItem('srs:course-revision:' + id, '2')
+    window.dispatchEvent(new StorageEvent('storage'))
+  })
+  receive('1234ABCD')
+  expect(clearWatch).not.toHaveBeenCalled()
+  receive(series)
+  expect(clearWatch).toHaveBeenCalledWith(42)
+  expect(screen.getByText(/旧版.*第2版/)).toBeVisible()
+  expect(button('旧版のため案内停止')).toBeDisabled()
+  expect(button('設定コースを共有')).toBeDisabled()
+  act(() => {
+    window.localStorage.clear()
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  expect(button('旧版のため案内停止')).toBeDisabled()
+  fireEvent.click(button('コピーを編集'))
+  expect(watchPosition).toHaveBeenCalledOnce()
+  expect(button('ここに行く')).toBeEnabled()
+})
+
+it('distinguishes an identically named course with its own RC and numbering, even with a later timestamp', () => {
+  const first = buildSharedCourseUrl(window.location.href, {
+    ...shared, revision: { series: '11112222', number: 3, createdAt: Date.UTC(2026, 10, 12, 1) },
+  })
+  openLink(first)
+  planner()
+  expect(screen.getByLabelText('現在の設定概要')).toHaveTextContent('基準点→1マーク')
+  selectMark('1')
+  expect(screen.getByLabelText('本部船からの照合')).toHaveTextContent('E135°07.4070′')
+  openLink(buildSharedCourseUrl(window.location.href, {
+    ...shared, signalBoatPosition: [135.14, 34.5678],
+    revision: { series: '33334444', number: 1, createdAt: Date.UTC(2026, 10, 12, 2) },
+  }))
+  expect(screen.getByText(/ID 33334444 第1版/)).toBeVisible()
+  expect(screen.getByText(/前の図と別ID/)).toBeVisible()
+  expect(screen.getByText(/最新版未確認.*設置保留/)).toBeVisible()
+  expect(screen.queryByText(/旧版/)).toBeNull()
+  selectMark('1')
+  expect(screen.getByLabelText('本部船からの照合')).toHaveTextContent('E135°08.4000′')
+})
 
 it('compares planned shifts through north, including the stationary committee boat, without GPS', () => {
   planner()
