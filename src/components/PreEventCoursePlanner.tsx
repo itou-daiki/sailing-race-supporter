@@ -1,4 +1,4 @@
-import { AlertTriangle, Anchor, Check, CheckCircle2, LocateFixed, LogIn, RotateCcw, Sailboat, Share2, ShieldCheck, Wind } from 'lucide-react'
+import { AlertTriangle, Anchor, Check, CheckCircle2, LocateFixed, LogIn, RotateCcw, Sailboat, Share2, ShieldCheck, Wind, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   CLASS_PROFILES,
@@ -249,7 +249,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
     }))
   })
   const [selectedMarkId, setSelectedMarkId] = useState<string>()
-  const [requestedMarkId, setNavigationMarkId] = useState<string>()
+  const [guidance, setGuidance] = useState<{ markId: string; layout: string }>()
   const [shareResult, setShareResult] = useState<{ layout: string; message: string }>()
   const [storageError, setStorageError] = useState(false)
   const coastRequestRef = useRef(0)
@@ -310,18 +310,6 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   const layout = JSON.stringify([plan, referenceWind, distanceBasis, marks.map(mark => mark.actual)])
   const revision = useCourseRevision(importedCourse?.revision, layout)
   const outdated = readOnly && Boolean(revision.newer)
-  const navigationMarkId = outdated ? undefined : requestedMarkId
-  const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
-  const navigationMark = marks.find((mark) => mark.id === navigationMarkId)
-  const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
-  const reading = useNavigationFix(navigationActive ? navigationMarkId : undefined)
-  const now = useFixClock(Boolean(reading?.fix || signalFix))
-  const signalError = signalFix && signalFix !== 'pending' ? fixError(signalFix, now) : undefined
-  const navigationError = reading?.fix ? fixError(reading.fix, now) : reading?.error
-  const currentPosition = navigationError ? undefined : reading?.fix?.position
-  const navigationDistanceMetres = currentPosition && navigationMark
-    ? distanceMetres(currentPosition, navigationMark.actual ?? navigationMark.target)
-    : undefined
   const coursePath = useMemo(() => coursePathForMarks(marks, route), [marks, route])
   const coastPoints = useMemo(() => marks.flatMap((mark) => mark.actual ? [mark.target, mark.actual] : [mark.target]), [marks])
   const coursePathKey = useMemo(() => JSON.stringify([coursePath, coastPoints]), [coursePath, coastPoints])
@@ -349,6 +337,23 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   const firstLegLengthHasPendingChanges = proposedFirstLegMetres === undefined
     || appliedDistanceBasis !== distanceBasis
     || Math.abs(proposedFirstLegMetres - appliedFirstLegMetres) >= 1
+  // A received snapshot uses its encoded distance, not a fresh recommendation.
+  const planPending = !settingsValid || !!signalFix || relocatingCourse || (!readOnly && firstLegLengthHasPendingChanges)
+  // Mark IDs survive layout changes. A watch must not follow a moved destination
+  // or silently resume if the user later restores the previous inputs.
+  if (guidance && (planPending || outdated || guidance.layout !== layout)) setGuidance(undefined)
+  const navigationMarkId = guidance?.markId
+  const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
+  const navigationMark = marks.find((mark) => mark.id === navigationMarkId)
+  const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
+  const reading = useNavigationFix(navigationActive ? navigationMarkId : undefined)
+  const now = useFixClock(Boolean(reading?.fix || signalFix))
+  const signalError = signalFix && signalFix !== 'pending' ? fixError(signalFix, now) : undefined
+  const navigationError = reading?.fix ? fixError(reading.fix, now) : reading?.error
+  const currentPosition = navigationError ? undefined : reading?.fix?.position
+  const navigationDistanceMetres = currentPosition && navigationMark
+    ? distanceMetres(currentPosition, navigationMark.actual ?? navigationMark.target)
+    : undefined
   const firstLegLengthUsesDefault = !firstLegLengthHasPendingChanges
     && appliedDistanceBasis !== 'first-mark-distance'
   const draftTotalLengthMetres = proposedFirstLegMetres !== undefined
@@ -379,14 +384,13 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
       finishDistanceMetres,
     )
     : undefined
-  const shareStatus = shareResult?.layout === layout ? shareResult.message : ''
+  const shareStatus = sharing ? '共有中…' : shareResult?.layout === layout ? shareResult.message : ''
   const [initialLayout] = useState(layout)
   const changed = !readOnly && !revision.current && (Boolean(revision.previous) || initialLayout !== layout)
   useEffect(() => {
     onDirtyChange(!readOnly && (changed || !settingsValid || firstLegLengthHasPendingChanges))
   }, [changed, onDirtyChange, firstLegLengthHasPendingChanges, readOnly, settingsValid])
-  const canShareCourse = !sharing && signalFix === undefined && settingsValid && !relocatingCourse
-    && (readOnly ? !revision.newer : !firstLegLengthHasPendingChanges)
+  const canShareCourse = !sharing && !planPending && !outdated
   const canIssueEvent = !readOnly && canShareCourse && coastClearance.status === 'safe'
 
   const setRecommendedCourseLength = (nextRecommendation: ReturnType<typeof recommendedCourseLength>) => {
@@ -395,11 +399,36 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
     setFirstLegLengthDraftMetres(String(Math.round(nextFirstLegMetres)))
   }
 
+  const returnToMark = () => {
+    if (!selectedMark) return
+    requestAnimationFrame(() => {
+      const controls = controlsRef.current
+      if (!controls) return
+      controls.scrollTop = 0
+      controls.querySelector<HTMLElement>('.pre-event-mark-panel')?.focus({ preventScroll: true })
+    })
+  }
+
+  const reviewInput = () => {
+    const controls = controlsRef.current
+    const field = signalFix
+      ? controls?.querySelector<HTMLButtonElement>('.signal-fix button')
+      : controls?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
+        ?? controls?.querySelector<HTMLElement>('.pre-event-length input, .pre-event-distance-basis [aria-checked="true"]')
+    const step = field?.closest('fieldset')?.dataset.mobilePanel
+    if (step === 'course' || step === 'wind' || step === 'position') setMobileStep(step)
+    requestAnimationFrame(() => {
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView?.({ block: 'center' })
+    })
+  }
+
   const applyDistanceSetting = () => {
     if (!settingsValid || proposedFirstLegMetres === undefined || draftTotalLengthMetres === undefined) return
     setAppliedDistanceBasis(distanceBasis)
     setAppliedFirstLegMetres(proposedFirstLegMetres)
     setFirstLegLengthDraftMetres(String(Math.round(proposedFirstLegMetres)))
+    returnToMark()
   }
 
   const resetFirstLegLengthToDefault = () => {
@@ -506,7 +535,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
 
   const openMobileStep = (step: 'course' | 'position' | 'wind') => {
     if (step !== 'position') cancelSignalFix()
-    setNavigationMarkId(undefined)
+    setGuidance(undefined)
     setSelectedMarkId(undefined)
     setMobileStep(step)
     if (controlsRef.current) controlsRef.current.scrollTop = 0
@@ -577,13 +606,18 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
     return () => window.clearTimeout(timer)
   }, [coursePath, coursePathKey, coastPoints, settingsValid, firstLegLengthHasPendingChanges, coastRetry])
 
+  const showDistanceChange = settingsValid && firstLegLengthHasPendingChanges && !signalFix && !relocatingCourse && proposedFirstLegMetres !== undefined
   const plannerNotice = inputError
+    || (signalFix && '本部船の位置は未確定です。')
+    || (relocatingCourse && '本部船の位置を補正中です。')
     || (proposedFirstLegMetres === undefined
       ? '距離は250〜3,000 mの整数。図は直前の距離です。'
-      : firstLegLengthHasPendingChanges && `距離は未反映。「風・長さ」で基準点→1マークを ${Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')} m に変更できます。`)
+      : firstLegLengthHasPendingChanges && (selectedMark
+        ? '距離は未反映。図は変更前の距離です。'
+        : `距離は未反映。「風・長さ」で基準点→1マークを ${Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')} m に変更できます。`))
     || (revision.current && `${revisionLabel(revision.current)}・${shareStatus || '共有用リンク作成済み'}`)
+    || (changed && revision.previous && `変更・未共有${shareStatus ? '・' + shareStatus : ''}（変更前 ${revisionLabel(revision.previous)}）`)
     || shareStatus
-    || (changed && revision.previous && `${revisionLabel(revision.previous)} から変更・未共有`)
     || (editingCopy && 'コピーを編集中。元のリンクは変わりません。')
     || (storageError && '端末に保存できません。記録はこの画面でのみ有効です。')
     || (hasRecordings && '記録済みの位置を表示中。共有前に各マークを確認してください。')
@@ -606,7 +640,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
       setLocationError('現在地を取得してからマークを記録してください。')
       return
     }
-    if (readOnly || !reading?.fix || fixError(reading.fix)) return
+    if (readOnly || planPending || !reading?.fix || fixError(reading.fix)) return
     const difference = Math.round(distanceMetres(currentPosition, selectedMark.target))
     if ((selectedMark.actual || difference > 1000) && !window.confirm(
       `${selectedMark.shortLabel}の予定位置から${difference.toLocaleString('ja-JP')} mです。現在地で${selectedMark.actual ? '上書き' : '記録'}しますか？`,
@@ -630,7 +664,8 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   const shareConfiguredCourse = async () => {
     if (!canShareCourse) return
     const recorded = marks.filter(mark => mark.actual).map(mark => mark.shortLabel)
-    if (recorded.length && !window.confirm(`${recorded.join('・')} の記録座標を含めて共有しますか？\n予定位置と記録位置を確認してください。`)) return
+    const cancelled = () => setShareResult({ layout, message: '今回の共有を取り消しました。' })
+    if (recorded.length && !window.confirm(`${recorded.join('・')} の記録座標を含めて共有しますか？\n予定位置と記録位置を確認してください。`)) return cancelled()
     const payload: SharedCoursePayload = readOnly && importedCourse ? importedCourse : {
       version: 1,
       revision: revision.nextRevision(),
@@ -672,7 +707,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
       if (!readOnly && payload.revision) revision.shared(payload.revision)
       setShareResult({ layout, message: typeof navigator.share === 'function' ? '共有操作が完了しました。' : '共有URLをコピーしました。' })
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (error instanceof DOMException && error.name === 'AbortError') return cancelled()
       setShareResult({ layout, message: '共有できませんでした。もう一度お試しください。' })
     } finally {
       setSharing(false)
@@ -698,7 +733,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
           <>
             <ReceivedCourseNotice course={importedCourse} newer={revision.newer} differentSeries={differentSeries} guiding={navigationActive} feedback={shareStatus} />
             <button type="button" onClick={() => {
-              setNavigationMarkId(undefined)
+              setGuidance(undefined)
               setEditingCopy(true)
             }}>コピーを編集</button>
           </>
@@ -719,7 +754,36 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
             <span><small>基準点→1マーク</small><strong>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
           </div>
 
-          {selectedMark && (
+          {selectedMark && planPending && (
+            <section className="mark-hold" aria-label={`${selectedMark.shortLabel}の設置保留`}>
+              <header>
+                <strong><AlertTriangle size={18} />{selectedMark.label}・設置保留</strong>
+                <button type="button" aria-label="マーク詳細を閉じる" onClick={() => setSelectedMarkId(undefined)}><X size={18} /></button>
+              </header>
+              {showDistanceChange ? (
+                <div className="mark-hold__distance">
+                  <strong>基準点 → 1マーク</strong>
+                  <span>現在の図<b>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')} m</b></span>
+                  <span aria-hidden="true">→</span>
+                  <span>未反映の案<b>{Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')} m</b></span>
+                </div>
+              ) : <p>{relocatingCourse ? '本部船の位置を補正中' : signalFix ? '本部船の位置を確認してください' : '入力を直すと座標と案内を確認できます。'}</p>}
+              {!relocatingCourse && <div className="mark-hold__actions">
+                <button type="button" onClick={reviewInput}>{signalFix ? '本部船の候補へ' : '入力を直す'}</button>
+                {firstLegLengthHasPendingChanges && appliedDistanceBasis === 'first-mark-distance' && distanceBasis === appliedDistanceBasis && (
+                  <button type="button" onClick={() => {
+                    setFirstLegLengthDraftMetres(String(appliedFirstLegMetres))
+                    returnToMark()
+                  }}>距離の変更を取り消す</button>
+                )}
+                {showDistanceChange && (
+                  <button type="button" className="mark-hold__apply" onClick={applyDistanceSetting}>この距離を全マークに反映</button>
+                )}
+              </div>}
+            </section>
+          )}
+
+          {selectedMark && !planPending && (
             <PreEventMarkNavigationPanel
               mark={selectedMark}
               committeeBoat={marks.find(mark => mark.shortLabel === 'RC')}
@@ -736,10 +800,10 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
               temporary={Boolean(importedCourse)}
               onClose={() => {
                 setSelectedMarkId(undefined)
-                if (navigationActive) setNavigationMarkId(undefined)
+                if (navigationActive) setGuidance(undefined)
               }}
               onToggleNavigation={() => {
-                setNavigationMarkId(navigationActive ? undefined : selectedMark.id)
+                setGuidance(navigationActive ? undefined : { markId: selectedMark.id, layout })
                 requestAnimationFrame(() => controlsRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }))
               }}
               onRecordMark={recordSelectedMarkAtCurrentPosition}
@@ -949,7 +1013,8 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
         <CoursePreviewMap
           marks={marks}
           route={route}
-          comparison={comparison}
+          comparison={planPending ? undefined : comparison}
+          planPending={planPending}
           locating={mobileStep === 'position'}
           signalBoatPosition={plan.signalBoatPosition}
           windDirection={windDirection}
@@ -961,7 +1026,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
           navigationMarkId={navigationMarkId}
           onMarkSelect={(mark) => {
             setSelectedMarkId(mark.id)
-            if (navigationMarkId && navigationMarkId !== mark.id) setNavigationMarkId(undefined)
+            if (navigationMarkId && navigationMarkId !== mark.id) setGuidance(undefined)
             requestAnimationFrame(() => controlsRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }))
           }}
           onSignalBoatPositionChange={readOnly ? undefined : setSignalPosition}

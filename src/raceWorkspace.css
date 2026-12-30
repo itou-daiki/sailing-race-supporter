@@ -452,3 +452,56 @@
   .operational-command > button svg { display: none; }
   .selected-mark__actions button { padding-inline: 4px; }
 }
+
+/* A draft belongs to the input panel. Keep the selected mark, but withhold
+   coordinates and placement actions until the chart can be read back. */
+.pre-event-controls > .mark-hold {
+  padding: 8px 16px 16px;
+  border-left: 4px solid var(--dit-accent);
+  background: light-dark(#fff8ef, #35281e);
+}
+.pre-event-controls > .mark-hold > header { justify-content: space-between; margin: 0; }
+.pre-event-controls > .mark-hold > header strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: light-dark(#893507, #ffd59b);
+  font-size: 17px;
+}
+.mark-hold button {
+  min-height: 44px;
+  padding: 4px 8px;
+  background: var(--suite-surface);
+  color: var(--suite-title);
+  border: 1px solid var(--dit-border);
+  border-radius: var(--dit-radius);
+  font: 700 14px/1.4 var(--dit-ui);
+  cursor: pointer;
+}
+.mark-hold header button { min-width: 44px; display: grid; place-items: center; border: 0; }
+.mark-hold p { margin: 6px 0; font-size: 14px; }
+.mark-hold__distance, .mark-hold__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.mark-hold__distance span { display: grid; gap: 2px; color: var(--suite-muted); }
+.mark-hold__distance span:last-child { margin-left: 8px; }
+.mark-hold__distance { flex-wrap: wrap; }
+.mark-hold__distance strong { flex-basis: 100%; }
+.mark-hold__distance span:first-of-type { margin-right: 8px; }
+.mark-hold__distance b { font: 700 20px/1.3 var(--dit-numeric); color: var(--suite-ink); }
+.mark-hold__distance span:last-child b { color: var(--suite-title); }
+.mark-hold__actions { flex-wrap: wrap; }
+.mark-hold__actions button { flex: auto; }
+.mark-hold__actions .mark-hold__apply {
+  flex-basis: 100%;
+  background: var(--dit-blue);
+  color: white;
+  border-color: var(--dit-blue);
+}
+@media (max-width: 900px) {
+  .mark-hold__actions .mark-hold__apply { display: none; }
+}

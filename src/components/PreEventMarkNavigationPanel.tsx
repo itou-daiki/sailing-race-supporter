@@ -46,7 +46,7 @@ export function PreEventMarkNavigationPanel({
   const offset = origin && formatMarkOffset(origin, position)
 
   return (
-    <section className={`pre-event-mark-panel ${navigationActive ? 'is-navigating' : ''}`} aria-label={`${mark.shortLabel}の座標と案内`}>
+    <section className={`pre-event-mark-panel ${navigationActive ? 'is-navigating' : ''}`} tabIndex={-1} aria-label={`${mark.shortLabel}の座標と案内`}>
       <header>
         <span className="pre-event-mark-panel__code"><MapPin size={16} /><b>{mark.shortLabel}</b></span>
         <span className="pre-event-mark-panel__title">

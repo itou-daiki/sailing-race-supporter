@@ -13,6 +13,7 @@ interface CoursePreviewMapProps {
   marks: readonly CourseMark[]
   route: readonly string[]
   comparison?: { wind: number; marks: CourseMark[] }
+  planPending: boolean
   locating?: boolean
   signalBoatPosition: LngLat
   windDirection: number
@@ -144,6 +145,7 @@ export function CoursePreviewMap({
   marks,
   route,
   comparison,
+  planPending,
   locating,
   signalBoatPosition,
   windDirection,
@@ -321,7 +323,7 @@ export function CoursePreviewMap({
       features.gates.features.forEach((feature) => {
         L.polyline(feature.geometry.coordinates.map(toLatLng), { color: '#7b4bb7', dashArray: '6 5', weight: 4, interactive: false }).addTo(layer)
       })
-      if (simplifiedMap) return
+      if (simplifiedMap || planPending) return
       // Each distance belongs to the first traversal of a segment. Keep
       // its label on that leg, especially beside the older dashed course.
       const legs = features.courseSegments.features.filter(item => item.properties?.repeatIndex === 1)
@@ -363,7 +365,7 @@ export function CoursePreviewMap({
       map.off('moveend resize', drawCourse)
       layer.clearLayers()
     }
-  }, [features, geographic, previousTrack, mapReady, marks, navigationMarkId, editingSignalBoat, tileError, coastClearance.label])
+  }, [features, geographic, previousTrack, planPending, mapReady, marks, navigationMarkId, editingSignalBoat, tileError, coastClearance.label])
 
   useEffect(() => {
     const map = mapRef.current
