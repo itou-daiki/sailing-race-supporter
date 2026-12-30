@@ -5,13 +5,13 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --dodger: #1e90ff;
-  --dodger-strong: #106cc6;
+  --dodger-strong: var(--dit-blue);
   --navy: #09273e;
   --navy-soft: #173e59;
   --sky-50: #f3faff;
   --sky-100: #e6f5ff;
   --sky-200: #cceaff;
-  --line: #dbe4ef;
+  --line: var(--dit-line);
   --muted: #4f6e84;
   --success: #0a9f73;
   --warning: #ee7b18;
@@ -2137,15 +2137,8 @@ select:focus-visible {
   background: transparent;
 }
 
-.signal-dialog-backdrop {
-  position: fixed;
-  z-index: 220;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background: rgb(3 20 32 / 72%);
-  backdrop-filter: blur(5px);
+.signal-dialog::backdrop {
+  background: rgb(3 20 32 / 70%);
 }
 
 .signal-dialog {
@@ -10121,11 +10114,6 @@ select:focus-visible {
     display: none;
   }
 
-  .signal-dialog-backdrop {
-    align-items: end;
-    padding: 0;
-  }
-
   .signal-dialog {
     width: 100%;
     max-height: calc(100dvh - 16px);
@@ -11735,14 +11723,14 @@ select:focus-visible {
 /* Keep chart, control-room status colours and map symbols independent of the planner theme. */
 :root {
   color-scheme: light;
-  --suite-ink: light-dark(#17202c, #e7eef9);
-  --suite-muted: light-dark(#556070, #b0c2d7);
-  --suite-title: light-dark(#0f5fa8, #8dcaff);
-  --suite-action: #106cc6;
-  --suite-line: light-dark(#dbe4ef, #364b62);
-  --suite-surface: light-dark(#fff, #101b2b);
-  --suite-tint: light-dark(#f6f9fd, #192b40);
-  --suite-type: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  --suite-ink: light-dark(var(--dit-ink), #e7eef9);
+  --suite-muted: light-dark(var(--dit-muted), #b0c2d7);
+  --suite-title: light-dark(var(--dit-blue), #8dcaff);
+  --suite-action: var(--dit-blue);
+  --suite-line: light-dark(var(--dit-line), #364b62);
+  --suite-surface: light-dark(var(--dit-paper), #101b2b);
+  --suite-tint: light-dark(var(--dit-ground), #192b40);
+  --suite-type: var(--dit-ui);
 }
 
 .dit-lab {
@@ -11763,7 +11751,7 @@ select:focus-visible {
 }
 
 :is(a, button, input, select, summary, textarea):focus-visible {
-  outline: 3px solid var(--suite-title);
+  outline: 3px solid light-dark(var(--dit-focus), #a9d4ff);
   outline-offset: 2px;
 }
 

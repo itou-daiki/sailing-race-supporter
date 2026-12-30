@@ -221,3 +221,11 @@ it('only watches on demand and rejects delayed, stale or inaccurate fixes before
   report(0, 8)
   expect(record).toBeDisabled()
 })
+
+it('uses only marks on the displayed course when reading the route after removing the gate', () => {
+  planner()
+  fireEvent.click(screen.getByRole('radio', { name: /なし（単一マーク）/ }))
+  expect(screen.queryByText(/3S\/3P/)).toBeNull()
+  expect(screen.getByLabelText('回航順')).toHaveTextContent('Start → 1 → 2 → 3 → 2 → 3 → Finish')
+  expect(screen.getByRole('option', { name: /^3 / })).toBeInTheDocument()
+})

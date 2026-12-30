@@ -1957,7 +1957,7 @@ export default function App() {
         <p role="status">{anonymous ? '大会を開くには本人確認が必要です' : loadFailure ?? '大会を確認中…'}</p>
         {cachedRace && !anonymous && (
           <section>
-            <strong>端末の控え・最新未確認</strong>
+            <strong><CloudOff size={20} />端末の控え・最新未確認</strong>
             <p>{cachedRace.name} ／ {cachedRace.race.number} {cachedRace.race.className}
               {cachedRace.race.courseRevision && ` 第${cachedRace.race.courseRevision}版`}
               {isRaceSignalHeld(cachedRace.race.latestSignal) && '・保留中'}</p>
@@ -2032,6 +2032,7 @@ export default function App() {
         eventName={eventName}
         raceId={activeRace.id}
         raceNumber={activeRace.number}
+        courseRevision={activeRace.courseRevision}
         className={activeRace.className}
         warningAt={activeRace.warningAt}
         latestSignal={activeRace.latestSignal}
@@ -2052,6 +2053,7 @@ export default function App() {
       />
 
       <OperationalCommandBar
+        roleLabel={eventAccess?.isOwner ? '大会管理者' : eventAccess && operationRoleLabel(eventAccess.role)}
         raceLabel={activeRace.number}
         courseLabel={`${activeCoursePreset.displayCode}・${activeRace.className}${activeRace.courseRevision ? ` 第${activeRace.courseRevision}版` : ''}`}
         guidance={guidance}
@@ -2095,6 +2097,7 @@ export default function App() {
               raceId={activeRace.id}
               raceAreaName={activeRace.raceAreaName}
               raceAreaCenter={raceAreaCenter}
+              courseRevision={activeRace.courseRevision}
               courseCode={activeCoursePreset.displayCode}
               courseName={activeCoursePreset.shortName}
               courseRoute={activeCoursePreset.route}

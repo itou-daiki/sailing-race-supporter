@@ -64,6 +64,7 @@ interface MapViewProps {
   raceId: string
   raceAreaName?: string
   raceAreaCenter?: LngLat
+  courseRevision?: number
   courseCode: string
   courseName: string
   courseRoute: readonly string[]
@@ -182,6 +183,7 @@ export function MapView({
   onAdoptLeadingPassage,
   leadingPassages,
   raceId,
+  courseRevision,
   raceAreaName,
   raceAreaCenter,
   courseCode,
@@ -254,6 +256,16 @@ export function MapView({
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const reference = marks.find((mark) => mark.label === 'シグナルボート')?.target
   const selectedMarkPosition = selectedMark ? selectedMark.actual ?? selectedMark.target : undefined
+  // A tail entry inherits the leading digits of the selected position.
+  // A new fix or revision must not silently replace those digits mid-edit.
+  const editKey = JSON.stringify([raceId, courseRevision, selectedMark?.id, selectedMark?.target, selectedMark?.actual])
+  const [editingPosition, setEditingPosition] = useState(editKey)
+  if (editingPosition !== editKey) {
+    setEditingPosition(editKey)
+    setManualEditorMarkId(undefined)
+    setMapPlacementMarkId(undefined)
+    setPendingMapPosition(undefined)
+  }
   const mapPlacementMode = Boolean(selectedMark && mapPlacementMarkId === selectedMark.id)
   const selectedIsStartEndpoint = selectedMark?.label === 'スタート・ピン' || selectedMark?.label === 'シグナルボート'
   const markDetailsExpanded = Boolean(selectedMarkId && expandedMarkId === selectedMarkId)
@@ -265,7 +277,8 @@ export function MapView({
   const selectedDestination = selectedMark?.actual ?? selectedMark?.target
   const manualReference = selectedMark?.actual ?? selectedMark?.target
   const selectedDistance = selfBoat && selectedDestination ? distanceMetres(selfBoat.position, selectedDestination) : undefined
-  const selectedBearing = selfBoat && selectedDestination ? bearingDegrees(selfBoat.position, selectedDestination) : undefined
+  const withinAccuracy = selectedDistance !== undefined && selectedDistance <= (selfBoat?.accuracyMetres ?? 0)
+  const selectedBearing = selfBoat && selectedDestination && !withinAccuracy ? bearingDegrees(selfBoat.position, selectedDestination) : undefined
   const headingDifference = selfBoat?.courseDegrees !== undefined && selectedBearing !== undefined
     ? headingDifferenceDegrees(selfBoat.courseDegrees, selectedBearing)
     : undefined
@@ -696,6 +709,7 @@ export function MapView({
     setManualAccuracy('')
     setManualNote('ハンディGPSから転記')
     setManualDifferenceConfirmed(false)
+    setManualDatumConfirmed(false)
     setManualEntryError(undefined)
     setExpandedMarkId(selectedMark.id)
     setManualEditorMarkId(selectedMark.id)
@@ -915,15 +929,20 @@ export function MapView({
         <article className={`selected-mark glass-panel ${markDetailsExpanded ? 'selected-mark--expanded' : ''} ${manualEditorMarkId === selectedMark.id ? 'selected-mark--editing' : ''}`}>
           <div className="selected-mark__icon"><MapPin size={19} /></div>
           <div className="selected-mark__body">
-            <span className="eyebrow">{selectedMark.label}</span>
+            <span className="eyebrow">
+              {selectedMark.label}{courseRevision && `・第${courseRevision}版`}
+              {!selfBoat && <b className="fix-pending">{tracking ? '再測位待ち' : '未測位'}</b>}
+            </span>
             {reference && <b className="planned-leg">{plannedLegLabel(reference, selectedMark.target)}</b>}
             {selfBoat ? <>
-              <strong>{formatDistance(selectedDistance ?? 0)}</strong>
+              <strong>自艇 → {selectedMark.actual ? '投下点' : '計画点'} {formatDistance(selectedDistance ?? 0)}</strong>
+              <b className="device-bearing">
+                {selectedBearing === undefined ? 'GPS誤差の範囲内' : `自艇から ${formatTrueBearing(selectedBearing, { padInteger: 3 })}`}
+                {selfBoat.accuracyMetres != null && ` ±${Math.ceil(selfBoat.accuracyMetres)} m`}
+              </b>
+              {!withinAccuracy && <small className="selected-mark__navigation">{formatEta(selectedEta)}</small>}
               <small className="selected-mark__navigation">
-                自艇から {formatTrueBearing(selectedBearing ?? 0)}・{formatEta(selectedEta)}
-              </small>
-              <small className="selected-mark__navigation">
-                {selfBoat.courseDegrees === undefined ? 'COG —（低速または取得不可）' : `COG ${formatTrueBearing(selfBoat.courseDegrees)}・方位差 ${headingDifference === undefined || Math.abs(headingDifference) < 1 ? '0°' : `${headingDifference > 0 ? '右' : '左'}${Math.round(Math.abs(headingDifference))}°`}`}
+                {selfBoat.courseDegrees === undefined || headingDifference === undefined ? 'COG —' : `COG ${formatTrueBearing(selfBoat.courseDegrees)}・方位差 ${Math.abs(headingDifference) < 1 ? '0°' : `${headingDifference > 0 ? '右' : '左'}${Math.round(Math.abs(headingDifference))}°`}`}
                 {selectedMark.actual && `・計画差 ${Math.round(distanceMetres(selectedMark.target, selectedMark.actual))}m`}
               </small>
             </> : <small className="selected-mark__navigation">{tracking ? '有効な現在地なし・再測位待ち' : '現在地未取得・GPS数値の手入力可'}</small>}
@@ -1018,7 +1037,7 @@ export function MapView({
             <form ref={manualEditorRef} className="manual-position-editor" onSubmit={submitManualPosition}>
               <header>
                 <span>
-                  <strong>{selectedMark.label}：ハンディGPSの{selectedIsStartEndpoint ? 'ライン位置' : '投下位置'}</strong>
+                  <strong>{selectedMark.label}{courseRevision && `・第${courseRevision}版`} ハンディGPSの{selectedIsStartEndpoint ? 'ライン位置' : '投下位置'}</strong>
                   <small>{manualEntryMode === 'dmm-tail-4' ? '度＋10進分（DD°MM.mmmm′）' : '10進度（DD.dddddd°）'}・WGS 84</small>
                 </span>
                 <span className="manual-position-header-actions">
@@ -1046,7 +1065,7 @@ export function MapView({
                 <span>GPS側の測地系をWGS 84に設定済み</span>
                 {manualDatumError && <small role="alert">ここを確認してから保存</small>}
               </label>
-              <div className="manual-position-fields">
+              <div className="manual-position-fields" onChange={() => setManualDifferenceConfirmed(false)}>
                 <label>
                   <span>緯度</span>
                   <span className="coordinate-input">{manualEntryMode === 'dmm-tail-4' && <b>{decimalMinuteTailParts(manualReference[1], 'latitude').prefix}</b>}{manualEntryMode === 'decimal-tail-4' && <b>{decimalTailParts(manualReference[1]).prefix}</b>}<input aria-label="ハンディGPS緯度" inputMode={manualEntryMode === 'decimal-full' ? 'decimal' : 'numeric'} autoComplete="off" value={manualLatitude} maxLength={14} onChange={(event) => setManualLatitude(manualEntryMode === 'decimal-full' ? event.target.value : event.target.value.replace(/\D/gu, '').slice(0, 4))} /></span>

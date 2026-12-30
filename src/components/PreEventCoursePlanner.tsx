@@ -299,6 +299,14 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
     const recorded = localMarkPositions[`${selectedPreset.code}:${mark.shortLabel}`]
     return recorded ? { ...mark, actual: recorded } : mark
   }), [localMarkPositions, plan, selectedPreset.code])
+  // The preset describes a gate even when the plan replaces it with one buoy.
+  const route = useMemo(() => selectedPreset.route.map(point => {
+    const single = point.match(/^(\d+)[SP](?:\/\d*[SP])?$/)?.[1]
+    return single && marks.some(mark => mark.shortLabel === single) ? single : point
+  }), [marks, selectedPreset.route])
+  const comparison = useMemo(() => referenceWind !== windDirection && mobileStep === 'wind' && !marks.some(mark => mark.actual)
+    ? { wind: referenceWind, marks: buildPreEventCourseMarks({ ...plan, windDirection: referenceWind }) }
+    : undefined, [marks, mobileStep, plan, referenceWind, windDirection])
   const layout = JSON.stringify([plan, referenceWind, distanceBasis, marks.map(mark => mark.actual)])
   const revision = useCourseRevision(importedCourse?.revision, layout)
   const outdated = readOnly && Boolean(revision.newer)
@@ -314,7 +322,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   const navigationDistanceMetres = currentPosition && navigationMark
     ? distanceMetres(currentPosition, navigationMark.actual ?? navigationMark.target)
     : undefined
-  const coursePath = useMemo(() => coursePathForMarks(marks, selectedPreset.route), [marks, selectedPreset.route])
+  const coursePath = useMemo(() => coursePathForMarks(marks, route), [marks, route])
   const coastPoints = useMemo(() => marks.flatMap((mark) => mark.actual ? [mark.target, mark.actual] : [mark.target]), [marks])
   const coursePathKey = useMemo(() => JSON.stringify([coursePath, coastPoints]), [coursePath, coastPoints])
   const hasRecordings = marks.some((mark) => mark.actual)
@@ -498,6 +506,8 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
 
   const openMobileStep = (step: 'course' | 'position' | 'wind') => {
     if (step !== 'position') cancelSignalFix()
+    setNavigationMarkId(undefined)
+    setSelectedMarkId(undefined)
     setMobileStep(step)
     if (controlsRef.current) controlsRef.current.scrollTop = 0
   }
@@ -568,14 +578,16 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   }, [coursePath, coursePathKey, coastPoints, settingsValid, firstLegLengthHasPendingChanges, coastRetry])
 
   const plannerNotice = inputError
-    || (firstLegLengthHasPendingChanges && '「風・長さ」で距離を確認し、全マークに反映してください。')
+    || (proposedFirstLegMetres === undefined
+      ? '距離は250〜3,000 mの整数。図は直前の距離です。'
+      : firstLegLengthHasPendingChanges && `距離は未反映。「風・長さ」で基準点→1マークを ${Math.round(proposedFirstLegMetres).toLocaleString('ja-JP')} m に変更できます。`)
     || (revision.current && `${revisionLabel(revision.current)}・${shareStatus || '共有用リンク作成済み'}`)
     || shareStatus
     || (changed && revision.previous && `${revisionLabel(revision.previous)} から変更・未共有`)
     || (editingCopy && 'コピーを編集中。元のリンクは変わりません。')
     || (storageError && '端末に保存できません。記録はこの画面でのみ有効です。')
     || (hasRecordings && '記録済みの位置を表示中。共有前に各マークを確認してください。')
-    || '艇種とコースを選び、風向を変えて比べます。共有時は本部船とマークの座標を含みます。'
+    || '現在地を使わず風向と配置を比較できます。'
 
   const coastClearanceDisplay = !settingsValid || firstLegLengthHasPendingChanges
     ? { status: 'unavailable' as const, label: '設定反映後に離岸距離を確認します' }
@@ -668,7 +680,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   }
 
   return (
-    <main className="pre-event-shell">
+    <main className={`pre-event-shell ${readOnly ? 'is-received' : ''}`}>
       <header className="pre-event-header">
         <div className="brand-lockup">
           <LabLink />
@@ -676,7 +688,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
         </div>
         <div className="pre-event-header__actions">
           <button type="button" aria-label="参加・作成済みの大会を開く" onClick={onOpenEvents}><LogIn size={17} />参加・作成済みの大会</button>
-          <button type="button" aria-label="設定コースを共有" disabled={!canShareCourse} onClick={() => void shareConfiguredCourse()}><Share2 size={17} />設定コースを共有</button>
+          <button type="button" className="share-plan" aria-label="設定コースを共有" disabled={!canShareCourse} onClick={() => void shareConfiguredCourse()}><Share2 size={17} />設定コースを共有</button>
           <button type="button" className="is-primary" aria-label="大会URLを発行" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={17} />大会URLを発行</button>
         </div>
       </header>
@@ -691,9 +703,9 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
             }}>コピーを編集</button>
           </>
         ) : (
-          <div>
-            <strong role="status" className={inputError ? 'is-error' : ''}>{plannerNotice}</strong>
-            <small>現在地を使わずに配置を試せます。マークを選ぶと座標と案内を確認できます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
+          <div className="plan-note">
+            <strong role="status" className={inputError || proposedFirstLegMetres === undefined ? 'is-error' : ''}>{plannerNotice}</strong>
+            <small>共有には本部船とマークの座標を含みます。{!importedCourse && !storageError && '記録した位置はこの端末に保存します。'}</small>
           </div>
         )}
         {editingCopy && <button type="button" onClick={onReset}>元の版に戻る</button>}
@@ -703,7 +715,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
         <aside ref={controlsRef} className="pre-event-controls" aria-label="コース作成条件">
           <div className="pre-event-mobile-overview" aria-label="現在の設定概要">
             <span><small>艇種・コース</small><strong>{className}・{selectedPreset.displayCode}</strong></span>
-            <span><small>風</small><strong>{windDirection}°T・{windSpeed.toFixed(1)}kt</strong></span>
+            <span><small>風向・風速</small><strong>{String(windDirection).padStart(3, '0')}°T・{windSpeed.toFixed(1)}kt</strong></span>
             <span><small>基準点→1マーク</small><strong>{Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
           </div>
 
@@ -753,7 +765,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
               <small>{startLineRecommendation.participantCount}艇 × 艇長 {startLineRecommendation.hullLengthMetres.toFixed(2)}m × 係数 {startLineRecommendation.multiplyingFactor.toFixed(1)}{startLineRecommendation.minimumApplied ? '・少数艇用の運用下限30mを適用' : ''}</small>
               <em>{startLineRecommendation.windAllowance === 'standard' ? '標準風' : startLineRecommendation.windAllowance === 'strong' ? '強風余裕を追加' : '強風・荒天想定の余裕を追加'}・最終判断は現場の海況と潮流で調整</em>
             </section>
-            <p className="pre-event-course-summary"><strong>{selectedPreset.displayCode}・{selectedPreset.name}</strong><span>{selectedPreset.route.join(' → ')}</span></p>
+            <p className="pre-event-course-summary"><strong>{selectedPreset.displayCode}・{selectedPreset.name}</strong><span aria-label="回航順">{route.join(' → ')}</span></p>
             <div className="pre-event-gate" role="radiogroup" aria-label="ゲートマークの有無">
               <span>ゲートマーク</span>
               <button type="button" role="radio" aria-checked={lowerGate} className={lowerGate ? 'is-selected' : ''} onClick={() => setLowerGate(true)}>あり（S・Pの2点）</button>
@@ -826,12 +838,6 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
 
           <fieldset disabled={readOnly} className={`pre-event-step-panel ${mobileStep === 'wind' ? 'is-mobile-active' : ''}`} data-mobile-panel="wind">
             <header><b>3</b><span><strong>風・長さ</strong><small>風が吹いてくる方向・真方位</small></span></header>
-            <div className="pre-event-gate pre-event-distance-basis" role="radiogroup" aria-label="推奨距離の決め方">
-              <span>距離の決め方</span>
-              <button type="button" role="radio" aria-checked={distanceBasis === 'target-time'} className={distanceBasis === 'target-time' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('target-time')}>目標時間から</button>
-              <button type="button" role="radio" aria-checked={distanceBasis === 'wind-standard'} className={distanceBasis === 'wind-standard' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('wind-standard')}>風速の標準</button>
-              <button type="button" role="radio" aria-checked={distanceBasis === 'first-mark-distance'} className={distanceBasis === 'first-mark-distance' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('first-mark-distance')}>1マーク距離を入力</button>
-            </div>
             <div className="pre-event-field-grid">
               <label><span>風向（°T）</span><input type="number" min="0" max="359" inputMode="numeric" aria-invalid={drafts.direction !== undefined} value={drafts.direction ?? windDirection} onChange={(event) => changeNumber('direction', event.target, setWindDirection)} /></label>
               <label><span>風速（kt）</span><input type="number" min="1" max="40" step="0.1" inputMode="decimal" aria-invalid={drafts.speed !== undefined} value={drafts.speed ?? windSpeed} onChange={(event) => changeNumber('speed', event.target, setWindSpeed)} /></label>
@@ -848,6 +854,12 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
               }}
               onSetReference={() => setReferenceWind(windDirection)}
             />
+            <div className="pre-event-gate pre-event-distance-basis" role="radiogroup" aria-label="推奨距離の決め方">
+              <span>距離の決め方</span>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'target-time'} className={distanceBasis === 'target-time' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('target-time')}>目標時間から</button>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'wind-standard'} className={distanceBasis === 'wind-standard' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('wind-standard')}>風速の標準</button>
+              <button type="button" role="radio" aria-checked={distanceBasis === 'first-mark-distance'} className={distanceBasis === 'first-mark-distance' ? 'is-selected' : ''} onClick={() => changeDistanceBasis('first-mark-distance')}>1マーク距離を入力</button>
+            </div>
             <section className={`pre-event-distance-mode-card is-${distanceBasis}`} aria-label="選択した距離の決め方">
               {distanceBasis === 'target-time' && (
                 <>
@@ -936,7 +948,9 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
 
         <CoursePreviewMap
           marks={marks}
-          route={selectedPreset.route}
+          route={route}
+          comparison={comparison}
+          locating={mobileStep === 'position'}
           signalBoatPosition={plan.signalBoatPosition}
           windDirection={windDirection}
           windSpeed={windSpeed}

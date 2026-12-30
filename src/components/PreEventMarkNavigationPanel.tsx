@@ -1,6 +1,6 @@
 import { LocateFixed, MapPin, Navigation, Trash2, X } from 'lucide-react'
 import type { CourseMark } from '../domain'
-import { formatMarkOffset } from '../course'
+import { distanceMetres, formatMarkOffset } from '../course'
 import { formatTrueBearing } from '../../shared/trueBearing'
 import { formatPositionDecimalMinutes, formatPositionDegreesMinutesSeconds } from '../coordinateEntry'
 
@@ -59,7 +59,7 @@ export function PreEventMarkNavigationPanel({
       {origin && mark.id !== committeeBoat?.id && !navigationActive && (
         <div className="pre-event-mark-panel__reference" role="group" aria-label="本部船からの照合">
           <strong>本部船 RC（{committeeBoat?.actual ? '記録' : '予定'}）→ {mark.shortLabel}</strong>
-          <b>{offset ? `真方位 ${offset.bearing} ／ ${offset.distance}` : '0 m'}</b>
+          <b>{offset && origin ? <>真方位 {offset.bearing} ／ {offset.distance} <small>（{(distanceMetres(origin, position) / 1852).toFixed(3)} NM）</small></> : '0 m'}</b>
           <span>RC {formatPositionDecimalMinutes(origin)}</span>
         </div>
       )}

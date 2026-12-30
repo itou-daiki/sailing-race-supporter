@@ -1,17 +1,19 @@
 import L, { type LayerGroup, type Map as LeafletMap, type Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { AlertTriangle, Check, Crosshair, Move, ShieldCheck, Wind } from 'lucide-react'
+import { AlertTriangle, Check, Grid2X2, Map as MapIcon, Move, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CourseMark, LngLat } from '../domain'
 import { bearingDegrees } from '../course'
 import { buildCourseFeatures } from '../mapCourseFeatures'
-import { formatWindSpeedDual } from '../markWind'
+import { WindCompass } from './WindCompass'
 import { formatTrueBearing } from '../../shared/trueBearing'
 import { boxesOverlap, labelBox, placeMarkLabels, type LabelBox } from '../markLayout'
 
 interface CoursePreviewMapProps {
   marks: readonly CourseMark[]
   route: readonly string[]
+  comparison?: { wind: number; marks: CourseMark[] }
+  locating?: boolean
   signalBoatPosition: LngLat
   windDirection: number
   windSpeed: number
@@ -32,7 +34,7 @@ function markLayout(map: LeafletMap, marks: readonly CourseMark[], editing: bool
   const canvas = map.getContainer()
   const bounds = canvas.getBoundingClientRect()
   const controls = canvas.parentElement?.querySelectorAll(
-    '.pre-event-map__clearance, .pre-event-map__edit-toggle, .pre-event-map__mark-picker, .pre-event-map__status, .pre-event-map__hint, .leaflet-control',
+    '.pre-event-map__clearance, .pre-event-map__edit-toggle, .pre-event-map__mark-picker, .wind-compass, .chart-mode, .chart-key, .pre-event-map__hint, .leaflet-control',
   )
   const reserved = Array.from(controls ?? []).flatMap(control => {
     const box = control.getBoundingClientRect()
@@ -61,10 +63,11 @@ function chooseLabelOffset(
   position: L.LatLngExpression,
   size: L.PointTuple,
   occupied: LabelBox[],
+  alongLeg?: L.PointTuple[],
 ): L.PointTuple | undefined {
   const point = map.latLngToContainerPoint(position)
   const container = map.getContainer()
-  const candidates: L.PointTuple[] = [
+  const candidates: L.PointTuple[] = alongLeg ?? [
     [0, -16],
     [0, 16],
     [-42, 0],
@@ -140,6 +143,8 @@ function markerDescription(mark: CourseMark, finishLineMode: CoursePreviewMapPro
 export function CoursePreviewMap({
   marks,
   route,
+  comparison,
+  locating,
   signalBoatPosition,
   windDirection,
   windSpeed,
@@ -163,13 +168,18 @@ export function CoursePreviewMap({
   const onPositionChangeRef = useRef(onSignalBoatPositionChange)
   const onMarkSelectRef = useRef(onMarkSelect)
   const [mapReady, setMapReady] = useState(false)
-  const [canvasWidth, setCanvasWidth] = useState(0)
+  const [canvasSize, setCanvasSize] = useState('')
+  const [showMap, setShowMap] = useState(false)
   const [tileError, setTileError] = useState(false)
   const [mapError, setMapError] = useState(false)
   const [editingSignalBoat, setEditingSignalBoat] = useState(false)
   const features = useMemo(() => buildCourseFeatures(marks, route), [marks, route])
   const selectedMark = marks.find((mark) => mark.id === selectedMarkId)
   const navigationActive = Boolean(selectedMark && navigationMarkId === selectedMark.id)
+  const geographic = Boolean(showMap || locating || navigationActive || editingSignalBoat)
+  const previousTrack = useMemo(() => comparison && !navigationActive
+    ? buildCourseFeatures(comparison.marks, route).course.features[0]?.geometry.coordinates.map(toLatLng)
+    : undefined, [comparison, navigationActive, route])
 
   useEffect(() => {
     onPositionChangeRef.current = onSignalBoatPositionChange
@@ -202,19 +212,11 @@ export function CoursePreviewMap({
         zoomSnap: 0.25,
       })
       mapRef.current = map
-      L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
-        attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">国土地理院</a>',
-        maxZoom: 18,
-        minZoom: 6,
-        opacity: 0.82,
-      }).on('loading', () => setTileError(false))
-        .on('tileerror', () => setTileError(true))
-        .addTo(map)
       const zoomControl = L.control.zoom({ position: window.innerWidth <= 520 ? 'topright' : 'bottomright' }).addTo(map)
       map.on('resize', () => {
         const position = window.innerWidth <= 520 ? 'topright' : 'bottomright'
         if (zoomControl.getPosition() !== position) zoomControl.setPosition(position)
-        setCanvasWidth(map.getContainer().clientWidth)
+        setCanvasSize(map.getSize().x + ':' + map.getSize().y)
       })
       L.control.scale({ imperial: false, maxWidth: 84 }).addTo(map)
       L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map)
@@ -224,7 +226,7 @@ export function CoursePreviewMap({
       frame = window.requestAnimationFrame(() => {
         if (!active) return
         map.invalidateSize(false)
-        setCanvasWidth(map.getContainer().clientWidth)
+        setCanvasSize(map.getSize().x + ':' + map.getSize().y)
         setMapReady(true)
       })
     } catch {
@@ -247,6 +249,20 @@ export function CoursePreviewMap({
 
   useEffect(() => {
     const map = mapRef.current
+    if (!mapReady || !map || !geographic) return
+    const tiles = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
+      attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">国土地理院</a>',
+      maxZoom: 18,
+      minZoom: 6,
+      opacity: 0.82,
+    }).on('loading', () => setTileError(false))
+      .on('tileerror', () => setTileError(true))
+      .addTo(map)
+    return () => { tiles.remove() }
+  }, [geographic, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
     const layer = courseLayerRef.current
     if (!map || !layer || !mapReady) return
 
@@ -256,6 +272,12 @@ export function CoursePreviewMap({
       const simplifiedMap = compactMap && (Boolean(navigationMarkId) || map.getZoom() < 14.25)
       const compactLabels = compactMap && map.getZoom() < 14.5
       const occupiedLabels = markLayout(map, marks, editingSignalBoat).occupied
+      if (previousTrack) {
+        L.polyline(previousTrack, { color: '#637e92', dashArray: '4 6', weight: 2.5, interactive: false }).addTo(layer)
+        previousTrack.forEach(point => L.circleMarker(point, {
+          color: '#637e92', radius: 4, weight: 2, fillColor: 'white', fillOpacity: 1, interactive: false,
+        }).addTo(layer))
+      }
       features.startLine.features.forEach((feature) => {
         const positions = feature.geometry.coordinates.map(toLatLng)
         L.polyline(positions, { color: '#ffffff', weight: 9, opacity: 0.96, interactive: false }).addTo(layer)
@@ -270,20 +292,27 @@ export function CoursePreviewMap({
         const offset = Number(feature.properties?.offset ?? 0)
         const positions = offsetLine(map, feature.geometry.coordinates, offset)
         L.polyline(positions, {
-          color: '#087ee8',
-          dashArray: '10 6',
+          color: '#0967bd',
+          dashArray: geographic ? '10 6' : undefined,
           weight: navigationMarkId ? 2 : 4,
           opacity: navigationMarkId ? 0.28 : 0.82,
           interactive: false,
         }).addTo(layer)
-        if (positions.length < 2 || simplifiedMap) return
+        if (positions.length < 2 || (simplifiedMap && navigationMarkId)) return
         const from = positions[0]
         const to = positions[positions.length - 1]
+        const a = map.latLngToContainerPoint(from)
+        const b = map.latLngToContainerPoint(to)
+        if (a.distanceTo(b) < 56) return
+        const arrowPoint = a.add(b.subtract(a).multiplyBy(0.62))
+        const box = { left: arrowPoint.x - 8, top: arrowPoint.y - 8, right: arrowPoint.x + 8, bottom: arrowPoint.y + 8 }
+        if (occupiedLabels.some(other => boxesOverlap(other, box))) return
+        occupiedLabels.push(box)
         const heading = bearingDegrees([from.lng, from.lat], [to.lng, to.lat])
         const arrow = document.createElement('span')
         arrow.textContent = '▲'
         arrow.style.transform = `rotate(${heading}deg)`
-        L.marker(L.latLng((from.lat + to.lat) / 2, (from.lng + to.lng) / 2), {
+        L.marker(map.containerPointToLatLng(arrowPoint), {
           icon: L.divIcon({ className: 'pre-event-course-arrow', html: arrow, iconSize: [20, 20], iconAnchor: [10, 10] }),
           interactive: false,
           keyboard: false,
@@ -293,11 +322,20 @@ export function CoursePreviewMap({
         L.polyline(feature.geometry.coordinates.map(toLatLng), { color: '#7b4bb7', dashArray: '6 5', weight: 4, interactive: false }).addTo(layer)
       })
       if (simplifiedMap) return
-      features.legLabels.features.forEach((feature) => {
+      // Each distance belongs to the first traversal of a segment. Keep
+      // its label on that leg, especially beside the older dashed course.
+      const legs = features.courseSegments.features.filter(item => item.properties?.repeatIndex === 1)
+      features.legLabels.features.forEach((feature, index) => {
         const position = toLatLng(feature.geometry.coordinates)
-        const size: L.PointTuple = compactLabels ? [78, 24] : [120, 28]
+        const size: L.PointTuple = compactLabels ? [78, 24] : [84, 32]
         const label = compactLabels ? feature.properties?.compactLabel : feature.properties?.label
-        const offset = chooseLabelOffset(map, position, size, occupiedLabels)
+        const [start, end] = legs[index].geometry.coordinates.map(point => map.latLngToContainerPoint(toLatLng(point)))
+        const mid = map.latLngToContainerPoint(position)
+        const along = [0.43, 0.35, 0.51, 0.76, 0.25, 0.83].map((fraction): L.PointTuple => {
+          const delta = start.add(end.subtract(start).multiplyBy(fraction)).subtract(mid)
+          return [delta.x, delta.y]
+        })
+        const offset = chooseLabelOffset(map, position, size, occupiedLabels, along)
         if (!offset) return
         L.marker(position, {
           icon: textIcon(`pre-event-course-label is-distance${compactLabels ? ' is-compact' : ''}`, String(label ?? ''), size, offset),
@@ -308,7 +346,7 @@ export function CoursePreviewMap({
       if (compactMap && map.getZoom() < 13.75) return
       features.turnLabels.features.forEach((feature) => {
         const position = toLatLng(feature.geometry.coordinates)
-        const size: L.PointTuple = [58, 22]
+        const size: L.PointTuple = [64, 32]
         const offset = chooseLabelOffset(map, position, size, occupiedLabels)
         if (!offset) return
         L.marker(position, {
@@ -325,7 +363,7 @@ export function CoursePreviewMap({
       map.off('moveend resize', drawCourse)
       layer.clearLayers()
     }
-  }, [features, mapReady, marks, navigationMarkId, editingSignalBoat, tileError, coastClearance.label])
+  }, [features, geographic, previousTrack, mapReady, marks, navigationMarkId, editingSignalBoat, tileError, coastClearance.label])
 
   useEffect(() => {
     const map = mapRef.current
@@ -372,6 +410,9 @@ export function CoursePreviewMap({
           alt: mark.label,
           title: markerDescription(mark, finishLineMode),
         }).addTo(layer)
+        const button = marker.getElement()
+        button?.setAttribute('aria-label', markerDescription(mark, finishLineMode))
+        button?.setAttribute('aria-pressed', String(mark.id === selectedMarkId))
         marker.on('click', (event) => {
           L.DomEvent.stopPropagation(event.originalEvent)
           onMarkSelectRef.current(mark)
@@ -384,7 +425,7 @@ export function CoursePreviewMap({
       })
     }
 
-    const positionKey = canvasWidth + ':' + marks.map((mark) => (mark.actual ?? mark.target).map((value) => value.toFixed(7)).join(',')).join('|')
+    const positionKey = JSON.stringify([canvasSize, previousTrack, marks.map(mark => mark.actual ?? mark.target)])
     if (navigationMarkId && marks.some((mark) => mark.id === navigationMarkId)) {
       // Navigation zooms to a single mark. Refit the course once it ends.
       fittedMarkPositionsRef.current = ''
@@ -393,11 +434,12 @@ export function CoursePreviewMap({
       map.invalidateSize({ pan: false })
       fittedMarkPositionsRef.current = positionKey
       const bounds = L.latLngBounds(marks.map((mark) => toLatLng(mark.actual ?? mark.target)))
+      if (previousTrack) previousTrack.forEach(point => bounds.extend(point))
       if (bounds.isValid()) map.fitBounds(bounds, {
         animate: false,
         maxZoom: 15,
-        paddingBottomRight: map.getContainer().clientWidth <= 520 ? [48, 82] : [110, 100],
-        paddingTopLeft: map.getContainer().clientWidth <= 520 ? [48, 62] : [110, 92],
+        paddingBottomRight: map.getContainer().clientWidth <= 520 ? [46, 62] : [86, 90],
+        paddingTopLeft: map.getContainer().clientWidth <= 520 ? [46, 44] : [86, 68],
       })
     }
     drawMarkers()
@@ -406,7 +448,7 @@ export function CoursePreviewMap({
       map.off('moveend resize', drawMarkers)
       layer.clearLayers()
     }
-  }, [canvasWidth, editingSignalBoat, finishLineMode, mapReady, marks, navigationMarkId, selectedMarkId, tileError, coastClearance.label])
+  }, [canvasSize, geographic, previousTrack, editingSignalBoat, finishLineMode, mapReady, marks, navigationMarkId, selectedMarkId, tileError, coastClearance.label])
 
   useEffect(() => {
     const map = mapRef.current
@@ -471,7 +513,7 @@ export function CoursePreviewMap({
     return () => {
       layer.clearLayers()
     }
-  }, [canvasWidth, currentPosition, mapReady, marks, navigationMarkId])
+  }, [canvasSize, currentPosition, mapReady, marks, navigationMarkId])
 
   useEffect(() => {
     const map = mapRef.current
@@ -490,7 +532,7 @@ export function CoursePreviewMap({
   }, [mapReady])
 
   return (
-    <section className={`pre-event-map ${navigationActive ? 'is-navigating' : ''}`} aria-label="入力条件から作成した推奨マーク配置">
+    <section className={`pre-event-map ${geographic ? 'is-geographic' : 'is-diagram'} ${navigationActive ? 'is-navigating' : ''}`} aria-label="入力条件から作成した推奨マーク配置">
       <div ref={containerRef} className="pre-event-map__canvas" aria-label="推奨マーク配置の地図" />
       {mapError && (
         <div className="pre-event-map__compat-error" role="alert">
@@ -499,13 +541,28 @@ export function CoursePreviewMap({
           <button type="button" onClick={() => window.location.reload()}>再試行</button>
         </div>
       )}
-      <div className="pre-event-map__status">
-        <span><Crosshair size={16} /><strong>推奨マーク配置</strong></span>
-        <span><Wind size={16} />{formatTrueBearing(windDirection)}・{formatWindSpeedDual(windSpeed)}</span>
-      </div>
+      {!geographic && (
+        <svg className="chart-grid" aria-hidden="true" width="100%" height="100%">
+          <defs>
+            <pattern id="chart-mesh" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M0 32V0H32" stroke="#b6d4e4" strokeWidth="1" fill="none" />
+              <path d="M0 4V0H4" stroke="#96bed4" strokeWidth="2" fill="none" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#chart-mesh)" />
+        </svg>
+      )}
+      {!navigationActive && <WindCompass degrees={windDirection} knots={windSpeed} />}
+      {!locating && !navigationActive && !editingSignalBoat && (
+        <button type="button" className="chart-mode" aria-pressed={showMap} onClick={() => setShowMap(value => !value)}>
+          {showMap ? <Grid2X2 size={18} /> : <MapIcon size={18} />}
+          {showMap ? '配置図へ' : '地図へ'}
+        </button>
+      )}
+      {previousTrack && comparison && <div className="chart-key">旧配置 {formatTrueBearing(comparison.wind, { padInteger: 3 })}</div>}
       <div className={`pre-event-map__clearance is-${coastClearance.status}`}>
         {coastClearance.status === 'safe' ? <ShieldCheck size={15} /> : <AlertTriangle size={15} />}
-        <strong>{tileError && <span className="map-tile-warning">背景地図を取得できません<br /></span>}{coastClearance.label}</strong>
+        <strong>{geographic && tileError && <span className="map-tile-warning">背景地図を取得できません<br /></span>}{coastClearance.label}</strong>
       </div>
       {!navigationActive && (
         <>

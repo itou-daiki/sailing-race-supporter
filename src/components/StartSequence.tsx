@@ -33,6 +33,7 @@ interface StartSequenceProps {
   eventSlug: string
   eventName: string
   raceId: string
+  courseRevision?: number
   raceNumber: string
   className: string
   warningAt: string
@@ -126,6 +127,12 @@ function playSignalPattern(count: number, long = false) {
   }
 }
 
+// Sample the clock at the moment of execution, independently of the
+// countdown's 250 ms display refresh.
+function signalTime(serverOffsetMs: number) {
+  return new Date(Date.now() + serverOffsetMs).toISOString()
+}
+
 function signalKey(signal: Pick<RaceSignalEvent, 'action' | 'executedAt'>): string {
   return `${signal.action}:${signal.executedAt}`
 }
@@ -135,6 +142,7 @@ export function StartSequence({
   eventName,
   raceId,
   raceNumber,
+  courseRevision,
   className,
   warningAt,
   latestSignal,
@@ -158,8 +166,19 @@ export function StartSequence({
   const [audioTestedRaceId, setAudioTestedRaceId] = useState<string>()
   const [audioWorking, setAudioWorking] = useState(false)
   const [audioError, setAudioError] = useState<string>()
-  const [dialog, setDialog] = useState<{ raceId: string; action: RaceSignalAction }>()
-  const dialogAction = dialog?.raceId === raceId ? dialog.action : undefined
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [dialog, setDialog] = useState<{ raceId: string; courseRevision?: number; action: RaceSignalAction }>()
+  // Never resume a confirmation for a different layout, even after switching back.
+  if (dialog && (dialog.raceId !== raceId || dialog.courseRevision !== courseRevision || !canControlSignals)) setDialog(undefined)
+  const dialogAction = dialog?.action
+  const isOpen = Boolean(dialog)
+  useEffect(() => {
+    const panel = dialogRef.current
+    if (!panel || !isOpen) return
+    if (panel.showModal) panel.showModal()
+    else panel.open = true
+    return () => panel.close?.()
+  }, [isOpen])
   const [reason, setReason] = useState('')
   const [targetSailNumbers, setTargetSailNumbers] = useState('')
   const [finishAt, setFinishAt] = useState('')
@@ -212,7 +231,7 @@ export function StartSequence({
     const stage = SIGNAL_STAGES.find((item) => item.offsetSeconds === remainingSeconds)
     if (!stage || playedStagesRef.current.has(stage.offsetSeconds)) return
     playedStagesRef.current.add(stage.offsetSeconds)
-    const executedAt = new Date(Date.now() + serverOffsetMs).toISOString()
+    const executedAt = signalTime(serverOffsetMs)
     const scheduledAt = new Date(startAt - stage.offsetSeconds * 1_000).toISOString()
     playedSignalsRef.current.add(`${stage.action}:${executedAt}`)
     playSignalPattern(1, stage.sound === '長音1回')
@@ -243,7 +262,7 @@ export function StartSequence({
     onAudioExecuted({
       raceId: officialAudio.raceId,
       signalId: latestSignal.id,
-      soundExecutedAt: new Date(Date.now() + serverOffsetMs).toISOString(),
+      soundExecutedAt: signalTime(serverOffsetMs),
       deviceId: officialAudioDeviceId,
       deviceSecret: officialAudioDeviceSecret,
     })
@@ -304,7 +323,7 @@ export function StartSequence({
   }
 
   const openSignalDialog = (action: RaceSignalAction) => {
-    setDialog({ raceId, action })
+    setDialog({ raceId, courseRevision, action })
     setReason(DEFAULT_REASONS[action] ?? '')
     setTargetSailNumbers('')
     setFinishAt(marks.find((mark) => mark.status === 'confirmed')?.label ?? marks[0]?.label ?? '')
@@ -321,12 +340,25 @@ export function StartSequence({
     setSafetyInstructions('全艇・公式艇・支援艇は捜索救助指示を受信してください')
   }
 
+  const originMark = marks.find(mark => mark.id === changeFromMarkId)
+  const selectedTargetMark = marks.find(mark => mark.id === targetMarkId)
+  const legError = dialogAction !== 'course-change' ? ''
+    : !originMark || !selectedTargetMark ? '変更区間を選び直してください'
+    : changeFromMarkId === targetMarkId ? '回航点と異なる次のマークを選んでください'
+    : !bearingValid ? '新方位は0〜359°の整数で入力してください'
+    : parsedBearing === undefined && !directionChange && !lengthChange ? '方位・左右・距離のいずれかを指定してください'
+    : ''
+  const canExecuteControlSignal = Boolean(canControlSignals && reason.trim() && !legError
+    && (dialogAction !== 'course-change' || (canChangeCourse && raceStatus === 'racing'))
+    && (dialogAction !== 'mark-missing' || (raceStatus === 'racing' && selectedTargetMark && replacementObject.trim()))
+    && (dialogAction !== 'search-rescue' || (communicationChannel.trim() && safetyInstructions.trim()))
+    && (dialogAction !== 'shorten' || finishAt))
+
   const executeControlSignal = () => {
-    if (!dialogAction || !reason.trim()) return
+    if (!dialogAction || !canExecuteControlSignal) return
     const definition = signalDefinition(dialogAction)
-    const executedAt = new Date(Date.now() + serverOffsetMs).toISOString()
+    const executedAt = signalTime(serverOffsetMs)
     const clearsHold = ['resume', 'general-recall-clear', 'abandon-clear'].includes(dialogAction)
-    const selectedTargetMark = marks.find((mark) => mark.id === targetMarkId)
     const execution: SignalExecution = {
       action: dialogAction,
       label: definition.label,
@@ -363,14 +395,6 @@ export function StartSequence({
     onSignalExecuted(execution)
     setDialog(undefined)
   }
-
-  const courseChangeComplete = dialogAction !== 'course-change' || (
-    Boolean(changeFromMarkId && targetMarkId && bearingValid) &&
-    (parsedBearing !== undefined || Boolean(directionChange || lengthChange))
-  )
-  const markReplacementComplete = dialogAction !== 'mark-missing' || Boolean(targetMarkId && replacementObject.trim())
-  const searchRescueComplete = dialogAction !== 'search-rescue' || Boolean(communicationChannel.trim() && safetyInstructions.trim())
-  const canExecuteControlSignal = Boolean(reason.trim() && courseChangeComplete && markReplacementComplete && searchRescueComplete)
 
   const audioLabel = !canControlSignals
     ? '参考端末'
@@ -465,10 +489,15 @@ export function StartSequence({
       </div>
 
       {dialogAction && createPortal(
-        <div className="signal-dialog-backdrop" role="presentation" onMouseDown={() => setDialog(undefined)}>
-          <div className="signal-dialog" role="dialog" aria-modal="true" aria-labelledby="signal-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+        <dialog className="signal-dialog" ref={dialogRef} aria-labelledby="signal-dialog-title"
+            onCancel={() => setDialog(undefined)}
+            onClick={event => {
+              if (event.target !== event.currentTarget) return
+              const box = event.currentTarget.getBoundingClientRect()
+              if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setDialog(undefined)
+            }}>
             <header>
-              <div><span className="eyebrow">公式信号・{raceNumber} {className}</span><strong id="signal-dialog-title">レース委員会の信号を確認</strong></div>
+              <div><span className="eyebrow">公式信号 {raceNumber} {className}{courseRevision && ` ・ 第${courseRevision}版`}</span><strong id="signal-dialog-title">レース委員会の信号を確認</strong></div>
               <button type="button" onClick={() => setDialog(undefined)} aria-label="閉じる"><X size={20} /></button>
             </header>
 
@@ -479,7 +508,7 @@ export function StartSequence({
                   const unavailable = (action === 'course-change' && !canChangeCourse) ||
                     (['course-change', 'mark-missing'].includes(action) && raceStatus !== 'racing')
                   return (
-                    <button type="button" className={dialogAction === action ? 'is-selected' : ''} onClick={() => openSignalDialog(action)} disabled={unavailable} title={unavailable ? action === 'course-change' && !canChangeCourse ? 'C旗はPRO・RO・大会管理者が実行します' : 'スタート後のレースで使用します' : undefined} key={action}>
+                    <button type="button" aria-pressed={dialogAction === action} className={dialogAction === action ? 'is-selected' : ''} onClick={() => openSignalDialog(action)} disabled={unavailable} title={unavailable ? action === 'course-change' && !canChangeCourse ? 'C旗はPRO・RO・大会管理者が実行します' : 'スタート後のレースで使用します' : undefined} key={action}>
                       {action === 'shorten' ? <Scissors size={19} /> : action.includes('recall') || action === 'course-change' ? <RotateCcw size={19} /> : action === 'mark-missing' ? <Flag size={19} /> : <AlertTriangle size={19} />}
                       <span><strong>{definition.label}</strong><small>{definition.flag}・{definition.sound}</small></span>
                     </button>
@@ -499,8 +528,8 @@ export function StartSequence({
             {dialogAction === 'course-change' && (
               <div className="signal-course-fields">
                 <label className="signal-dialog__field"><span>変更を知らせる回航点・ゲート</span><select value={changeFromMarkId} onChange={(event) => setChangeFromMarkId(event.target.value)}>{marks.map((mark) => <option value={mark.id} key={mark.id}>{mark.label}</option>)}</select></label>
-                <label className="signal-dialog__field"><span>位置を変更する次のマーク／フィニッシュ</span><select value={targetMarkId} onChange={(event) => setTargetMarkId(event.target.value)}>{marks.map((mark) => <option value={mark.id} key={mark.id}>{mark.label}</option>)}</select></label>
-                <label className="signal-dialog__field"><span>新方位（真方位・任意・0〜359°T）</span><input type="number" min="0" max="359" step="1" value={newBearing} onChange={(event) => setNewBearing(event.target.value)} placeholder="例: 015" /></label>
+                <label className="signal-dialog__field"><span>位置を変更する次のマーク／フィニッシュ</span><select aria-invalid={targetMarkId === changeFromMarkId} value={targetMarkId} onChange={(event) => setTargetMarkId(event.target.value)}>{marks.map((mark) => <option value={mark.id} key={mark.id}>{mark.label}</option>)}</select></label>
+                <label className="signal-dialog__field"><span>新方位（真方位・任意・0〜359°T）</span><input type="number" inputMode="numeric" aria-invalid={!bearingValid} min="0" max="359" step="1" value={newBearing} onChange={(event) => setNewBearing(event.target.value)} placeholder="例: 015" /></label>
                 <label className="signal-dialog__field"><span>左右変更（任意）</span><select value={directionChange} onChange={(event) => setDirectionChange(event.target.value as typeof directionChange)}><option value="">表示なし</option><option value="starboard">緑三角・右へ</option><option value="port">赤長方形・左へ</option></select></label>
                 <label className="signal-dialog__field"><span>距離変更（任意）</span><select value={lengthChange} onChange={(event) => setLengthChange(event.target.value as typeof lengthChange)}><option value="">表示なし</option><option value="increase">＋ 延長</option><option value="decrease">− 短縮</option></select></label>
               </div>
@@ -519,19 +548,27 @@ export function StartSequence({
             )}
             <label className="signal-dialog__field"><span>決定理由（監査ログに保存）</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={2} /></label>
 
-            <div className="signal-confirmation">
-              <Flag size={22} />
-              <div><strong>{signalFlagDescription(dialogAction, { newBearing: newBearing === '' ? undefined : Number(newBearing), directionChange: directionChange || undefined, lengthChange: lengthChange || undefined, targetMarkLabel: marks.find((mark) => mark.id === targetMarkId)?.label, communicationChannel: communicationChannel.trim() || undefined })}</strong><small>{signalDefinition(dialogAction).sound}{['resume', 'general-recall-clear', 'abandon-clear'].includes(dialogAction) ? '・降下1分後に予告信号' : ['course-change', 'mark-missing'].includes(dialogAction) ? '・全艇が次のレグ開始前に反復して知らせます' : ''}</small></div>
-            </div>
-            {!audioArmed && <p className="signal-audio-warning"><AlertTriangle size={15} />この端末は公式音響ONではありません。記録は共有され、音はONの公式端末で実行されます。</p>}
             <footer>
+              <div className={`signal-confirmation ${legError ? 'has-error' : ''}`} aria-live="polite">
+                <Flag size={22} />
+                <div>
+                  {dialogAction === 'course-change' && originMark && selectedTargetMark && <b>{originMark.label} → {selectedTargetMark.label}</b>}
+                  <strong>{legError || signalFlagDescription(dialogAction, {
+                    newBearing: parsedBearing,
+                    directionChange: directionChange || undefined,
+                    lengthChange: lengthChange || undefined,
+                    targetMarkLabel: selectedTargetMark?.label,
+                    communicationChannel: communicationChannel.trim() || undefined,
+                  })}</strong>
+                  <small>{signalDefinition(dialogAction).sound}{['resume', 'general-recall-clear', 'abandon-clear'].includes(dialogAction) ? '・降下1分後に予告信号' : ['course-change', 'mark-missing'].includes(dialogAction) ? '・次のレグ開始前に反復' : ''}</small></div>
+              </div>
+              {!audioArmed && <p className="signal-audio-warning"><AlertTriangle size={15} />この端末は無音。記録を共有し、公式音響ONの端末で鳴らします。</p>}
               <button type="button" className="secondary-button" onClick={() => setDialog(undefined)}>戻る</button>
-              <button type="button" className="signal-execute-button" onClick={executeControlSignal} disabled={!canExecuteControlSignal || dialogAction === 'shorten' && !finishAt}>
+              <button type="button" className="signal-execute-button" onClick={executeControlSignal} disabled={!canExecuteControlSignal}>
                 <Bell size={17} /> 旗・音響を実行して記録
               </button>
             </footer>
-          </div>
-        </div>,
+        </dialog>,
         document.body,
       )}
     </section>
