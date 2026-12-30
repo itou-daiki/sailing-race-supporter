@@ -1,6 +1,6 @@
 const BUILD_VERSION = new URL(self.location.href).searchParams.get('v') ?? 'static'
 const CACHE_NAME = `sailing-race-supporter-${BUILD_VERSION}`
-const APP_SHELL = ['/manifest.webmanifest', '/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png']
+const APP_SHELL = ['/dit-theme.js', '/dit-chrome.css', '/dit-lab.svg', '/manifest.webmanifest', '/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png']
 
 async function cacheApplicationShell() {
   const cache = await caches.open(CACHE_NAME)

@@ -5,6 +5,14 @@ import App from './App'
 import './dit-foundation.css'
 import './styles.css'
 import './raceWorkspace.css'
+import './workspaceTheme.css'
+
+function updateBrowserColor() {
+  const dark = document.documentElement.dataset.theme === 'dark'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101b2b' : '#ffffff')
+}
+updateBrowserColor()
+window.addEventListener('dit-theme-change', updateBrowserColor)
 
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()

@@ -102,7 +102,7 @@ export function OwnerRecoveryKitPanel({ kit, onConfirm }: OwnerRecoveryKitPanelP
         <label className="owner-recovery-check"><input type="checkbox" checked={screenshotConfirmed} onChange={(event) => setScreenshotConfirmed(event.target.checked)} /><span><strong>この画面のスクリーンショットも保存しました</strong><small>暗号化ファイルと同じ端末だけに置かず、運営責任者の安全な保管先にも残してください。</small></span></label>
         {error && <div className="auth-error" role="alert">{error}</div>}
         <button type="button" className="owner-recovery-confirm" onClick={() => void confirm()} disabled={!downloaded || !screenshotConfirmed || Boolean(working)}>{working === 'confirm' ? <LoaderCircle className="is-spinning" size={18} /> : <Check size={18} />}保存を確認して大会へ進む</button>
-        <footer>Sailing Race Supporter<br /><small>Created by Dit-Lab,(Daiki ITO)</small></footer>
+        <footer>Sailing Race Supporter</footer>
       </section>
     </div>
   )

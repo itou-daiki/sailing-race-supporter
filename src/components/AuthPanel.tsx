@@ -28,13 +28,14 @@ import { decryptOwnerRecoveryKit, type EncryptedOwnerRecoveryKit } from '../owne
 import { OwnerRecoveryKitPanel } from './OwnerRecoveryKitPanel'
 
 interface AuthPanelProps {
+  preferLogin?: boolean
   session: SessionState
   onSessionChange: (session: SessionState) => void
   onClose: () => void
 }
 
-export function AuthPanel({ session, onSessionChange, onClose }: AuthPanelProps) {
-  const [displayName, setDisplayName] = useState('伊藤 大輝')
+export function AuthPanel({ preferLogin = true, session, onSessionChange, onClose }: AuthPanelProps) {
+  const [displayName, setDisplayName] = useState('')
   const [working, setWorking] = useState<'register' | 'additional' | 'login' | 'logout' | 'recover' | 'file'>()
   const [error, setError] = useState<string>()
   const [security, setSecurity] = useState<AuthSecuritySummary>()
@@ -155,6 +156,22 @@ export function AuthPanel({ session, onSessionChange, onClose }: AuthPanelProps)
     window.location.assign(`/e/${encodeURIComponent(replacementKit.eventSlug)}`)
   }
 
+  const loginButton = (
+    <button type="button" className={preferLogin ? 'auth-primary' : 'auth-secondary'} onClick={login} disabled={!passkeySupported || Boolean(working)}>
+      {working === 'login' ? <LoaderCircle className="is-spinning" size={18} /> : <KeyRound size={18} />}
+      登録済みパスキーでログイン
+    </button>
+  )
+  const registration = (
+    <>
+      <label className="auth-name-field"><span>大会管理者名</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={80} autoComplete="name" /></label>
+      <button type="button" className={preferLogin ? 'auth-secondary' : 'auth-primary'} onClick={register} disabled={!passkeySupported || Boolean(working) || displayName.trim().length < 2}>
+        {working === 'register' ? <LoaderCircle className="is-spinning" size={18} /> : <Fingerprint size={18} />}
+        新しい管理者パスキーを登録
+      </button>
+    </>
+  )
+
   return (
     <>
     <div className="drawer-backdrop" role="presentation" onMouseDown={onClose}>
@@ -183,24 +200,17 @@ export function AuthPanel({ session, onSessionChange, onClose }: AuthPanelProps)
           </div>
         ) : session.mode === 'offline-demo' ? (
           <div className="auth-panel__body">
-            <div className="auth-offline-card"><CloudOff size={28} /><strong>オフラインデモ</strong><p>Pagesでは画面確認と端末内保存を利用できます。パスキーと共有機能はWorkers接続後に有効になります。</p></div>
+            <div className="auth-offline-card"><CloudOff size={28} /><strong>本人確認はオフラインです</strong><p>通信が戻ったら、必要なコース設定を控えてから画面を再読み込みしてください。</p></div>
             <div className="auth-info-list">
-              <div><Fingerprint size={17} /><span><strong>本番ではパスキー必須</strong><small>管理者の秘密鍵は端末外へ送信されません</small></span></div>
+              <div><Fingerprint size={17} /><span><strong>本人確認にはパスキーを使用</strong><small>管理者の秘密鍵は端末外へ送信されません</small></span></div>
             </div>
           </div>
         ) : (
           <div className="auth-panel__body">
             <div className="passkey-intro"><span><Fingerprint size={30} /></span><h2>パスワードを使わず安全に参加</h2><p>Face ID、Touch ID、Windows Hello、セキュリティキー等を利用します。</p></div>
-            <label className="auth-name-field"><span>大会管理者名</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={80} autoComplete="name" /></label>
-            <button type="button" className="auth-primary" onClick={register} disabled={!passkeySupported || Boolean(working) || displayName.trim().length < 2}>
-              {working === 'register' ? <LoaderCircle className="is-spinning" size={18} /> : <Fingerprint size={18} />}
-              新しい管理者パスキーを登録
-            </button>
+            {preferLogin ? loginButton : registration}
             <div className="auth-divider"><span>または</span></div>
-            <button type="button" className="auth-secondary" onClick={login} disabled={!passkeySupported || Boolean(working)}>
-              {working === 'login' ? <LoaderCircle className="is-spinning" size={18} /> : <KeyRound size={18} />}
-              登録済みパスキーでログイン
-            </button>
+            {preferLogin ? registration : loginButton}
             <div className="auth-divider"><span>管理者端末を失った場合</span></div>
             <button type="button" className="auth-secondary" onClick={() => setShowOwnerRecovery((current) => !current)} disabled={Boolean(working)}><ShieldCheck size={17} />大会オーナー復旧キットを使う</button>
             {showOwnerRecovery && (
@@ -220,7 +230,7 @@ export function AuthPanel({ session, onSessionChange, onClose }: AuthPanelProps)
         )}
 
         {error && <div className="auth-error" role="alert">{error}</div>}
-        <footer><strong>Sailing Race Supporter</strong><small>Created by Dit-Lab,(Daiki ITO)</small><span>パスキーの秘密鍵を保存しません。</span></footer>
+        <footer><strong>Sailing Race Supporter</strong><span>パスキーの秘密鍵を保存しません。</span></footer>
       </aside>
     </div>
     {replacementKit && <OwnerRecoveryKitPanel kit={replacementKit} onConfirm={confirmReplacementKit} />}

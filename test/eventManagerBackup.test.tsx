@@ -1,3 +1,4 @@
+import { AuthPanel } from '../src/components/AuthPanel'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventManager } from '../src/components/EventManager'
@@ -81,7 +82,7 @@ describe('EventManager free-only backup UI', () => {
     expect(screen.getByRole('button', { name: /この内容で大会URLを発行/u })).toBeEnabled()
   })
 
-  it('guides an anonymous organizer into authentication and back to event issuance', () => {
+  it('guides returning participants to sign in without asking them to register as organizers', () => {
     const onRequestAuthentication = vi.fn()
     render(<EventManager
       session={{ mode: 'anonymous' }}
@@ -98,8 +99,19 @@ describe('EventManager free-only backup UI', () => {
       onClose={vi.fn()}
     />)
 
-    expect(screen.getByText('大会の発行には本人確認が必要です')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '管理者登録へ進む' }))
+    expect(screen.getByText(/登録済みパスキーでログイン/u)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '本人確認へ進む' }))
     expect(onRequestAuthentication).toHaveBeenCalledOnce()
+  })
+
+  it('prioritizes the intended action and never pre-fills another organizer’s name', () => {
+    const props = { session: { mode: 'anonymous' } as const, onSessionChange: vi.fn(), onClose: vi.fn() }
+    const panel = render(<AuthPanel {...props} preferLogin />)
+    const firstAction = () => panel.container.querySelector('.auth-panel__body button')
+    expect(firstAction()).toHaveTextContent('登録済みパスキーでログイン')
+    expect(screen.getByLabelText('大会管理者名')).toHaveValue('')
+    panel.rerender(<AuthPanel {...props} preferLogin={false} />)
+    expect(firstAction()).toHaveTextContent('新しい管理者パスキーを登録')
+    expect(firstAction()).toBeDisabled()
   })
 })

@@ -275,7 +275,7 @@ export function CoursePreviewMap({
       const compactLabels = compactMap && map.getZoom() < 14.5
       const occupiedLabels = markLayout(map, marks, editingSignalBoat).occupied
       if (previousTrack) {
-        L.polyline(previousTrack, { color: '#637e92', dashArray: '4 6', weight: 2.5, interactive: false }).addTo(layer)
+        L.polyline(previousTrack, { className: 'previous-track', color: '#637e92', dashArray: '4 6', weight: 2.5, interactive: false }).addTo(layer)
         previousTrack.forEach(point => L.circleMarker(point, {
           color: '#637e92', radius: 4, weight: 2, fillColor: 'white', fillOpacity: 1, interactive: false,
         }).addTo(layer))
@@ -294,7 +294,7 @@ export function CoursePreviewMap({
         const offset = Number(feature.properties?.offset ?? 0)
         const positions = offsetLine(map, feature.geometry.coordinates, offset)
         L.polyline(positions, {
-          color: '#0967bd',
+          className: 'course-track', color: '#0967bd',
           dashArray: geographic ? '10 6' : undefined,
           weight: navigationMarkId ? 2 : 4,
           opacity: navigationMarkId ? 0.28 : 0.82,
@@ -321,7 +321,7 @@ export function CoursePreviewMap({
         }).addTo(layer)
       })
       features.gates.features.forEach((feature) => {
-        L.polyline(feature.geometry.coordinates.map(toLatLng), { color: '#7b4bb7', dashArray: '6 5', weight: 4, interactive: false }).addTo(layer)
+        L.polyline(feature.geometry.coordinates.map(toLatLng), { className: 'gate-line', color: '#7b4bb7', dashArray: '6 5', weight: 4, interactive: false }).addTo(layer)
       })
       if (simplifiedMap || planPending) return
       // Each distance belongs to the first traversal of a segment. Keep
@@ -392,7 +392,7 @@ export function CoursePreviewMap({
         const position = toLatLng(mark.actual ?? mark.target)
         if (dx || dy) {
           const end = map.containerPointToLatLng([x + dx, y + dy])
-          L.polyline([position, end], { color: '#173e59', weight: 1.5, interactive: false }).addTo(layer)
+          L.polyline([position, end], { className: 'label-leader', color: '#173e59', weight: 1.5, interactive: false }).addTo(layer)
           L.circleMarker(position, {
             radius: 3.5, color: '#fff', weight: 1.5, fillColor: '#173e59', fillOpacity: 1, interactive: false,
           }).addTo(layer)

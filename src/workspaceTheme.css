@@ -1,0 +1,370 @@
+/* Shared identity remains in the layout. Only the work area scrolls. */
+.site-header, .site-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: var(--dit-gutter);
+  color: var(--suite-ink);
+  background: var(--suite-surface);
+}
+.site-header {
+  min-height: 64px;
+  border-bottom: 2px solid var(--suite-ink);
+}
+.site-brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+}
+.site-brand > div { display: grid; }
+.site-brand strong {
+  color: var(--suite-title);
+  font: 700 28px/1.12 var(--dit-numeric);
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+.site-header > [data-dit-theme-toggle] { margin-left: auto; }
+.site-header > .pre-event-header__actions { margin-left: auto; }
+.site-header :is(.header-actions,.pre-event-header__actions) + [data-dit-theme-toggle] { margin-left: 0; }
+.site-footer {
+  border-top: 1px solid var(--suite-line);
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.site-footer button {
+  min-height: 44px;
+  margin-left: auto;
+  box-shadow: none;
+  border-radius: var(--dit-radius);
+  font-size: 14px;
+}
+.site-footer .open-events { display: none; }
+.site-footer:has(.finalize-button,.revision-button) { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+.entry-screen {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  background: var(--suite-surface);
+}
+.entry-screen main {
+  margin: 0 auto;
+  align-content: start;
+  width: 100%;
+  padding-top: min(10vh,80px);
+  overflow: auto;
+  border: 0;
+  color: var(--suite-ink);
+  background: var(--suite-surface);
+}
+.entry-screen h1 { font-size: clamp(20px,4vw,28px); }
+.entry-screen a:not([data-dit-credit]) { color: var(--suite-title); }
+.header-icon, .owner-button, .event-selector { min-height: 44px; }
+.header-icon, .owner-button { min-width: 44px; }
+.site-header .race-tabs { min-width: 88px; }
+.site-header .race-tabs button { min-height: 44px; }
+.site-footer a[data-dit-credit] { line-height: 20px; }
+.site-header .race-tabs :is(small,em) { font-size: 11px; }
+.site-header .race-tabs button.is-active { box-shadow: inset 0 -1px currentColor; }
+.site-header .race-tabs button:focus-visible { outline-offset: -3px; }
+:root :is(button,input,select,textarea,a,summary):focus-visible { outline: 3px solid var(--dit-brand-ring); }
+@media (max-width: 1240px) {
+  .site-header { gap: 8px; padding-inline: 12px; }
+  .app-header .site-brand strong { font-size: 22px; }
+  .site-header .event-selector { min-width: 130px; max-width: 176px; }
+  .site-header .header-actions { gap: 4px; }
+}
+@media (max-width: 1000px) {
+  .site-brand strong { font-size: 22px; }
+  .pre-event-header__actions button { padding-inline: 8px; font-size: 13px; }
+}
+@media (max-width: 900px) {
+  .site-header, .site-footer { padding-inline: 8px; gap: 6px; }
+  .site-header { min-height: 58px; }
+  .site-brand { gap: 6px; }
+  .site-header .site-brand strong { font-size: clamp(20px,5.6vw,24px); }
+  .site-footer button { padding-inline: 8px; font-size: 13px; gap: 4px; }
+  .site-footer .open-events {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--suite-title);
+    font-weight: 700;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .pre-event-header__actions > button:first-child:not(.is-primary) { display: none; }
+  .pre-event-shell:not(.is-received) .pre-event-header__actions { display: none; }
+  .pre-event-shell:not(.is-received) .site-header [data-dit-theme-toggle] { margin-left: auto; }
+  .pre-event-mobile-action { padding-bottom: 8px; }
+  .pre-event-shell:has(.received-course):has(.pre-event-mark-panel) { grid-template-rows: auto auto minmax(0,1fr); }
+}
+@media (max-width: 820px) {
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto 44px;
+    grid-template-rows: 54px auto;
+    row-gap: 0;
+  }
+  .app-header .site-brand { grid-column: 1 / 3; }
+  .app-header [data-dit-theme-toggle] { grid-area: 1 / 3; }
+  .app-header .race-tabs { grid-area: 2 / 1 / 3 / 2; margin: 0; }
+  .app-header .race-tabs button { flex: 1 0 auto; padding: 1px 6px; }
+  .app-header .header-actions { grid-area: 2 / 2 / 3 / 4; }
+  .app-header .connection-pill { display: inline-flex; max-width: 92px; padding: 4px; }
+  .app-header .race-tabs small i { display: none; }
+  .board-toolbar__controls button { white-space: nowrap; }
+}
+@media (max-width: 405px) {
+  .settings-sheet .course-preset-preview > footer { grid-template-columns: 1fr; justify-items: start; }
+  .site-footer a[data-dit-credit] { font-size: 12px; line-height: 18px; }
+  .site-header .site-brand strong { letter-spacing: -.05em; }
+  .site-footer button { flex: none; }
+  .is-received .pre-event-header { flex-wrap: wrap; padding-block: 4px; }
+  .is-received .pre-event-header__actions { order: 1; width: 100%; }
+  .is-received .pre-event-header__actions .share-plan:not(.is-primary) { width: 100%; gap: 6px; font-size: 14px; }
+  .is-received .site-header [data-dit-theme-toggle] { margin-left: auto; }
+}
+@media (max-width: 360px) {
+  .site-brand { gap: 4px; }
+  .site-footer button { padding-inline: 6px; font-size: 12px; }
+  .site-footer .revision-button { max-width: 125px; }
+  .app-header .race-tabs button { padding-inline: 3px; }
+  .app-header .connection-pill svg, .zoom-fit span { display: none; }
+  .board-toolbar__controls .zoom-fit { min-width: 32px; }
+}
+@media print {
+  .site-header, .site-footer { display: none !important; }
+}
+
+/* Night palette. Keep signal flags, chart symbols and QR codes in their own colours. */
+:root[data-theme="dark"] {
+  --night-panel: #192b40;
+  --night-edge: #526f8d;
+  --night-selected: #153e66;
+  --night-alert: #ffd597;
+  --night-error: #ffb2a5;
+  --night-ok: #8ce8c9;
+  --line: var(--suite-line);
+  --muted: var(--suite-muted);
+  color: var(--suite-ink);
+  background: var(--suite-surface);
+}
+[data-theme="dark"] :is(.app-shell,.pre-event-controls,.pre-event-mobile-overview,.pre-event-step-panel,
+  .pre-event-result,.operational-command,.operations-board,.board-toolbar,.board-footer,.board-scroll,
+  .signal-dialog,.signal-dialog > header,.signal-dialog > footer,.mobile-command-dock,.map-shell,
+  .event-manager,.auth-panel,.join-panel,.settings-sheet,.message-drawer,.wind-entry-sheet,.log-drawer,
+  .confirm-modal,.revision-modal,.recovery-card,.owner-recovery-kit,.pre-event-mark-panel) {
+  background: var(--suite-surface);
+  color: var(--suite-ink);
+  border-color: var(--suite-line);
+}
+[data-theme="dark"] :is(.event-manager,.auth-panel,.settings-sheet,.message-drawer,.wind-entry-sheet,.log-drawer,
+  .confirm-modal,.revision-modal,.join-panel) > :is(header,footer,section,nav,form),
+[data-theme="dark"] :is(.event-selector,.header-icon,.event-current-card,.event-list a,.event-manager-nav button,
+  .event-create-step,.event-location-button,.event-operation-mode__options button,.start-line-basis,
+  .settings-subsection,.message-composer,.log-entry,.log-controls,.log-export,.wind-target-card,.passkey-intro,
+  .auth-secondary,.auth-account,.owner-recovery-form,.signal-action-grid button,.secondary-button,
+  .pre-event-mobile-overview,.pre-event-total-distance,.pre-event-speed-breakdown,.pre-event-course-dimensions,
+  .pre-event-mark-panel__reference,.pre-event-mark-panel__navigation,.pre-event-mark-panel__coordinates,
+  .pre-event-map .chart-mode,.pre-event-map .pre-event-map__edit-toggle:not(.is-active),.pre-event-map .pre-event-map__mark-picker,
+  .glass-panel,.map-legend,.map-mark-strip .mark-chip,.map-action,.course-advisor,.manual-position-editor,
+  .segmented-control,.zoom-control,.metric-card,.regatta-overview-card,.regatta-race-grid button,.beginner-guide,
+  .race-phase-card,.race-phase,.first-finish-card,.readiness-card,.task-row,.panel-card,.timeline-card,.race-timeline-event) {
+  color: var(--suite-ink);
+  background: var(--night-panel);
+  border-color: var(--night-edge);
+  box-shadow: none;
+}
+[data-theme="dark"] :is(.pre-event-shell,.app-shell,.entry-screen,.drawer-backdrop,.modal-backdrop,.signal-dialog)
+  :is(input:not([type="range"],[type="checkbox"],[type="radio"]),select,textarea) {
+  background: #0c1928;
+  color: var(--suite-ink);
+  border-color: #7794b1;
+}
+[data-theme="dark"] ::placeholder { color: #a4b8ce; opacity: 1; }
+[data-theme="dark"] [aria-invalid="true"] { outline: 2px solid var(--night-error); }
+[data-theme="dark"] :is(.site-header,.operations-board,.map-topbar,.selected-mark,.operational-command,
+  .course-advisor,.signal-dialog,.pre-event-controls,.drawer-backdrop,.modal-backdrop)
+  :is(.eyebrow,small,label,.regatta-race-progress,.signal-dialog__field,.selected-mark__coordinate) {
+  color: var(--suite-muted);
+}
+[data-theme="dark"] :is(.pre-event-controls,.site-header,.operational-command,.map-topbar,.course-advisor,
+  .selected-mark,.operations-board,.signal-dialog,.drawer-backdrop,.modal-backdrop) strong { color: var(--suite-ink); }
+[data-theme="dark"] :is(.site-brand,.pre-event-mobile-overview,.pre-event-start-line-result,.pre-event-distance-mode-preview) strong,
+[data-theme="dark"] :is(.site-header .race-tabs em,.operational-command__body b,.planned-leg,.pre-event-mark-panel__reference b,
+  .pre-event-mobile-tabs button.is-active span b,.pre-event-course-summary span,.zoom-control button,.segmented-control button,
+  .mobile-command-dock button:not(.mobile-command-dock__primary),.map-weather,.mark-chip span,.signal-dialog > header .eyebrow) {
+  color: var(--suite-title);
+}
+[data-theme="dark"] :is(.site-header .race-tabs,.segmented-control,.mobile-command-dock,.event-manager-nav,.regatta-race-grid,
+  .channel-tabs) button.is-active,
+[data-theme="dark"] .manual-position-modes button[aria-pressed="true"],
+[data-theme="dark"] :is(.signal-action-grid,.map-mark-strip) button.is-selected {
+  background: var(--night-selected);
+  color: var(--suite-title);
+  border-color: var(--suite-title);
+  box-shadow: inset 0 -3px var(--suite-title);
+}
+[data-theme="dark"] :is(.auth-error,.pre-event-error,.manual-position-error,.operation-error-toast,.metric-card--urgent,
+  .signal-confirmation.has-error,.wind-entry-error) { background: #482525; color: var(--night-error); border-color: #ef968a; }
+[data-theme="dark"] :is(.event-entry > section,.pre-event-intro:has(.received-course .is-error),.signal-confirmation,
+  .signal-audio-warning,.status-banner--warning,.metric-card--warning,.wind-entry-warning,.wind-location-status:not(.has-location),.pre-event-map__clearance:not(.is-safe)) {
+  background: #3b2a18;
+  color: var(--night-alert);
+  border-color: #d99a4e;
+}
+[data-theme="dark"] :is(.signal-confirmation small,.signal-audio-warning,.selected-mark .fix-pending,
+  .map-coast-clearance:not(.is-safe),.site-header .race-tabs .needs-attention em) { color: var(--night-alert); }
+[data-theme="dark"] :is(.signal-confirmation.has-error strong,.site-header .race-tabs .has-urgent em,.received-course .is-error) { color: var(--night-error); }
+[data-theme="dark"] :is(.connection-pill.status-live,.status-banner--live,.wind-location-status.has-location,.pre-event-map__clearance.is-safe) {
+  color: var(--night-ok);
+  background: #0d3631;
+  border-color: #408c80;
+}
+[data-theme="dark"] :is(.device-bearing,.map-coast-clearance.is-safe) { color: var(--night-ok); }
+[data-theme="dark"] :is(.pre-event-map.is-diagram,.map-canvas) { background: #163b52; }
+[data-theme="dark"] .chart-grid { opacity: .18; }
+[data-theme="dark"] .is-diagram .course-track { stroke: #73c2ff; }
+[data-theme="dark"] .is-diagram .pre-event-course-arrow { color: white; filter: drop-shadow(0 1px 2px #001220); }
+[data-theme="dark"] .is-diagram .pre-event-map-mark.is-selected { outline-color: #99d3ff; }
+[data-theme="dark"] .mark-map-label > i { background: #b2dbfa; }
+[data-theme="dark"] .is-diagram .gate-line { stroke: #caa2ff; }
+[data-theme="dark"] .is-diagram :is(.label-leader,.previous-track) { stroke: #c2d6e0; }
+[data-theme="dark"] .is-diagram .wind-compass span { color: var(--suite-ink); }
+[data-theme="dark"] .is-diagram .wind-compass b { color: var(--suite-title); }
+[data-theme="dark"] .is-diagram .leaflet-control-zoom a { background: var(--night-panel); color: var(--suite-title); }
+
+/* Reserve a complete row for map/board switching on phones. A tiny slice
+   of a scrollable board underneath the toolbar obscures both controls. */
+@media (max-width: 820px) {
+  .race-workspace.mobile-map-priority { grid-template-rows: minmax(0,1fr) 44px auto; }
+  .mobile-map-priority .operations-board { grid-template-rows: auto; }
+  .mobile-map-priority .board-footer { min-height: 31px; }
+  .mobile-map-priority :is(.board-toolbar,.board-scroll) { display: none; }
+  .race-workspace:not(.mobile-map-priority) { grid-template-rows: 44px minmax(0,1fr); }
+  /* A squeezed chart overlaps its own controls. Preserve the map viewport
+     while the task list is open so returning to it keeps the same scale. */
+  .race-workspace:not(.mobile-map-priority) .map-column {
+    position: absolute;
+    inset: 0 0 75px;
+    visibility: hidden;
+  }
+  .race-workspace .split-handle { height: 44px; }
+  .split-handle b { font-size: 13px; }
+  .board-footer { font-size: 12px; }
+  .board-scroll { padding-bottom: 16px; }
+  .site-footer .revision-button { white-space: normal; }
+  .settings-sheet > .sheet-primary { position: static; }
+}
+@media (max-width: 820px) and (max-height: 660px) {
+  .race-workspace.mobile-map-priority { grid-template-rows: minmax(0,1fr) 44px; }
+  .mobile-map-priority .operations-board { display: none; }
+  .race-workspace:not(.mobile-map-priority) .map-column { bottom: 44px; }
+}
+.event-auth-required p { font-size: 14px; }
+.event-auth-required button, .drawer-backdrop aside > header > button { min-height: 44px; min-width: 44px; }
+.event-auth-required h2 { text-wrap: balance; }
+[data-theme="dark"] :is(.event-auth-required h2,.event-auth-required p,.map-legend span,.split-handle b,.passkey-intro p,
+  .wind-entry-field > span,.wind-number-input b,.start-line-basis > p,.start-line-basis__recommendation p) { color: var(--suite-ink); }
+[data-theme="dark"] :is(.zoom-control .zoom-value,.split-handle,.race-tabs button:hover,.owner-button,.signal-dialog > header button,
+  .pre-event-speed-breakdown div,.pre-event-course-dimensions dl > div,.pre-event-result > button.pre-event-share-course,
+  .pre-event-header__actions button:not(.share-plan,.is-primary),.pre-event-mark-panel > header > button,
+  .pre-event-mark-panel__actions button:not(.is-active,.is-danger):not(:only-child),.channel-tabs,
+  .drawer-backdrop aside > header button,.wind-entry-sheet > header button,.manual-position-modes button,
+  .start-line-basis__metrics > span,.start-line-basis__recommendation,.settings-sheet .switch-row,.course-setup-steps,.course-preset-options > button,
+  .course-selection-state,.course-history-item,.event-list,.event-empty,.event-loading,.event-create-steps > button,
+  .event-create-summary,.event-create-summary > header,.event-initial-conditions,.event-start-line-recommendation,
+  .auth-info-list,.field-report-list button,.drawer-message,.wind-entry-field,.wind-number-input,.wind-entry-options,.wind-adjust-buttons button,
+  .status-banner--locked,.status-banner--solo,.beginner-guide__body dl > div,.race-timeline-events,.task-list-empty) {
+  background: var(--suite-surface);
+  border-color: var(--night-edge);
+  color: var(--suite-ink);
+}
+[data-theme="dark"] :is(.map-action--primary,.mobile-command-dock .mobile-command-dock__primary) {
+  background: var(--dit-blue);
+  color: white;
+}
+[data-theme="dark"] .map-action--primary.is-tracking { background: #096449; }
+[data-theme="dark"] :is(.operational-command.tone-warning,.pre-event-coast-safety:not(.is-safe),.event-step-readiness.is-warning,
+  .pre-event-distance-mode-card > p.is-pending,.course-selection-state.has-change,.connection-pill.status-offline) {
+  background: #3b2a18;
+  color: var(--night-alert);
+  border-color: #d99a4e;
+}
+[data-theme="dark"] :is(.pre-event-coast-safety.is-safe,.pre-event-distance-mode-card > p.is-applied,.event-step-readiness.is-ready) {
+  background: #0d3631;
+  color: var(--night-ok);
+}
+[data-theme="dark"] :is(.pre-event-distance-mode-card > p.is-error,.pre-event-mark-panel__actions button:only-child:disabled) {
+  color: var(--night-error);
+  background: #482525;
+}
+
+/* Non-modal drawers keep the identity and theme control reachable. Modal
+   confirmations and the wind form retain their own full-screen focus. */
+:is(.pre-event-root,.app-shell,.entry-screen):has(> .drawer-backdrop:not(.wind-entry-backdrop)) {
+  --drawer-top: 64px;
+  --drawer-bottom: calc(36px + env(safe-area-inset-bottom));
+}
+.pre-event-root { --planner-top: 80px; }
+.pre-event-root > .drawer-backdrop { --drawer-top: var(--planner-top); }
+.drawer-backdrop:not(.wind-entry-backdrop) { inset-block: var(--drawer-top) var(--drawer-bottom); }
+:is(.pre-event-root,.app-shell,.entry-screen):has(> .drawer-backdrop:not(.wind-entry-backdrop))
+  :is(.site-footer button,.site-header > :not(.site-brand, [data-dit-theme-toggle])) {
+  visibility: hidden;
+}
+:is(.pre-event-root,.app-shell,.entry-screen):has(> .drawer-backdrop:not(.wind-entry-backdrop)) .site-footer {
+  height: var(--drawer-bottom);
+  padding-block: 0 env(safe-area-inset-bottom);
+}
+:is(.pre-event-root,.app-shell,.entry-screen):has(> .drawer-backdrop:not(.wind-entry-backdrop)) .site-footer button { display: none; }
+@media (max-width: 900px) {
+  .pre-event-root { --planner-top: 58px; }
+  .entry-screen > .drawer-backdrop { --drawer-top: 58px; }
+}
+@media (max-width: 820px) {
+  .app-shell > .drawer-backdrop { --drawer-top: 54px; }
+}
+.auth-panel__body :is(.passkey-intro p,.auth-name-field,.auth-primary,.auth-secondary,.auth-divider,.auth-offline-card p) { font-size: 14px; }
+.auth-panel__body :is(.auth-primary,.auth-secondary) { border-radius: var(--dit-radius); }
+.auth-panel__body .auth-name-field input { font-size: 16px; min-height: 44px; }
+[data-theme="dark"] :is(.auth-offline-card,.auth-identity-card,.auth-info-list > div,.auth-panel__body .auth-divider span,
+  .event-manager .event-create-form,.event-manager .event-create-step,.invite-manager-section,.invite-create-form,
+  .member-assignment-list article,.race-area-list article,.race-area-create,.race-area-assignments article,
+  .event-manage-intro,.backup-manager-card,.retention-card,.generated-invite,.owner-recovery-panel,
+  .owner-recovery-code,.owner-recovery-identity,.owner-recovery-encryption,.owner-recovery-check,.join-form-screen,
+  .join-assignment,.course-permission-note,.finish-distance-control,.course-history-state,.wind-entry-saved) {
+  background: var(--night-panel);
+  border-color: var(--night-edge);
+  color: var(--suite-ink);
+}
+[data-theme="dark"] :is(.course-advisor__mobile-toggle em,.map-current,.map-weather .freshness.is-stale,.map-primary-guidance,
+  .manual-position-guidance,.manual-position-preview,.wind-entry-options label,.auth-name-field,.course-history-item p) {
+  color: var(--suite-muted);
+}
+[data-theme="dark"] :is(.site-header .race-tabs button.tone-held em,.site-header .race-tabs button.has-urgent em) { color: var(--night-error); }
+[data-theme="dark"] .site-header .race-tabs button.is-correction-draft em { background: #463312; color: var(--night-alert); }
+[data-theme="dark"] .site-header .race-tabs button.tone-complete em { color: var(--night-ok); }
+[data-theme="dark"] :is(.event-manager-nav > button.is-active,.event-create-steps > button.is-current,
+  .event-operation-mode__options > button.is-selected,.course-preset-options > button.is-selected,.event-list a.is-current) {
+  background: var(--night-selected);
+  box-shadow: inset 0 0 0 2px var(--suite-title);
+}
+
+/* Keep the target and the pending choice readable together in the course drawer. */
+.settings-sheet .course-preset-options > button > span,
+.settings-sheet .course-preset-options > button small,
+.settings-sheet .course-selection-state :is(strong,small,p),
+.settings-sheet .course-preset-preview > p { font-size: 12px; line-height: 1.45; white-space: normal; }
+.settings-sheet .course-preset-options > button { min-height: 54px; }
+.settings-sheet .course-preset-options > button > strong { font-size: 13px; }
+.settings-sheet .sheet-primary { font-size: 14px; }
+.settings-sheet { scroll-padding-block: 82px 80px; }
+[data-theme="dark"] :is(.beginner-guide > summary > svg,.metric-card > span svg,.map-weather svg,.course-advisor svg,
+  .owner-button svg,.wind-entry-field > strong,.course-preset-select,.pre-event-mark-panel__navigation strong) {
+  color: var(--suite-title);
+}
+[data-theme="dark"] .course-preset-options > button > strong { color: #fff; }
+[data-theme="dark"] :is(.metric-card--warning,.metric-card--urgent) > span svg { color: var(--night-alert); }

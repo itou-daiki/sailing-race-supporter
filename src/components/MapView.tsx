@@ -353,7 +353,15 @@ export function MapView({
       if (event.sourceId === 'gsi' && event.isSourceLoaded) setBasemapUnavailable(false)
     })
 
+    // Keep the map, zoom, selection and all race layers intact on theme changes.
+    const updateWater = () => {
+      if (!map.getLayer('water-background')) return
+      const dark = document.documentElement.dataset.theme === 'dark'
+      map.setPaintProperty('water-background', 'background-color', dark ? '#163b52' : '#bfe7fb')
+    }
     map.on('load', () => {
+      updateWater()
+      window.addEventListener('dit-theme-change', updateWater)
       map.addSource('course-points', { type: 'geojson', data: initialFeaturesRef.current.points })
       map.addSource('target-links', { type: 'geojson', data: initialFeaturesRef.current.targetLinks })
       map.addSource('course-route', { type: 'geojson', data: initialFeaturesRef.current.courseSegments })
@@ -537,6 +545,7 @@ export function MapView({
       boatMarkerRefs.current = []
       markLabelRefs.current = []
       placementPreviewRef.current = null
+      window.removeEventListener('dit-theme-change', updateWater)
       map.remove()
       mapRef.current = null
     }
@@ -1046,9 +1055,15 @@ export function MapView({
                 </span>
               </header>
               <div className="manual-position-modes" aria-label="座標入力方式">
-                <button type="button" className={manualEntryMode === 'dmm-tail-4' ? 'is-active' : ''} onClick={() => changeManualEntryMode('dmm-tail-4')}>GPS度分・末尾4桁</button>
-                <button type="button" className={manualEntryMode === 'decimal-tail-4' ? 'is-active' : ''} onClick={() => changeManualEntryMode('decimal-tail-4')}>10進度・末尾4桁</button>
-                <button type="button" className={manualEntryMode === 'decimal-full' ? 'is-active' : ''} onClick={() => changeManualEntryMode('decimal-full')}>10進度・全桁</button>
+                {([
+                  ['dmm-tail-4', 'GPS度分・末尾4桁'],
+                  ['decimal-tail-4', '10進度・末尾4桁'],
+                  ['decimal-full', '10進度・全桁'],
+                ] as const).map(([mode, label]) => (
+                  <button key={mode} type="button" aria-pressed={manualEntryMode === mode} onClick={() => changeManualEntryMode(mode)}>
+                    {label}
+                  </button>
+                ))}
               </div>
               <small className="manual-position-guidance">
                 末尾4桁では計画位置または直前の投下位置から上位桁を補います。GPS表示の上位桁が異なる場合は「10進度・全桁」を選んでください。

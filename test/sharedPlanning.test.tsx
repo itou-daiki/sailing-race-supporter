@@ -312,3 +312,18 @@ it('reports a cancelled retry separately from the last successful revision', asy
   expect(screen.getByText(/第2版.*共有操作が完了/)).toBeVisible()
   expect(share.mock.calls[1][0].url).toEqual(share.mock.calls[0][0].url)
 })
+
+it('retains a single set of Dit-Lab controls through shared and invalid course links', () => {
+  planner()
+  for (const url of ['/', buildSharedCourseUrl(window.location.href, shared), '/#course=broken']) {
+    openLink(url)
+    expect(document.querySelectorAll('[data-dit-logo]')).toHaveLength(1)
+    expect(document.querySelector('header [data-dit-logo] img')).toHaveAttribute('src', '/dit-lab.svg')
+    expect(document.querySelectorAll('[data-dit-theme-toggle]')).toHaveLength(1)
+    expect(document.querySelector('header [data-dit-theme-toggle]')).toHaveAccessibleName('ダークモード')
+    expect(document.querySelector('header [data-dit-credit="header"]')).toHaveTextContent('Created by Dit-Lab,(Daiki ITO)')
+    expect(document.querySelector('footer [data-dit-credit="footer"]')).toHaveTextContent('Created by Dit-Lab,(Daiki ITO)')
+    expect(screen.getAllByText('Created by Dit-Lab,(Daiki ITO)')).toHaveLength(2)
+  }
+  expect(screen.getByText('共有コースを開けません')).toBeVisible()
+})

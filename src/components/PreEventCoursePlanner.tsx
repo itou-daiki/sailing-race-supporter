@@ -10,7 +10,7 @@ import { coursePresetForClass, coursePresetsForClass, normalizeCoursePresetCode,
 import { DEFAULT_RACE_AREA_CENTER } from '../../shared/defaultRaceArea'
 import type { EventCreationPlan } from '../eventClient'
 import { formatWindSpeedDual } from '../markWind'
-import { LabLink } from './LabLink'
+import { RaceHeader, RaceFooter } from './RaceChrome'
 import { CoursePreviewMap } from './CoursePreviewMap'
 import { buildPreEventCourseMarks } from '../preEventCoursePlan'
 import { buildCourseFeatures } from '../mapCourseFeatures'
@@ -125,11 +125,15 @@ export function PreEventCoursePlanner(props: PreEventCoursePlannerProps) {
   }, [hash, importedCourse])
   if (!importedCourse && new URLSearchParams(hash.slice(1)).has('course')) {
     return (
-      <main className="invalid-course">
-        <h1>共有コースを開けません</h1>
-        <p role="alert">リンクが無効です。本部船にURLの再送を依頼してください。</p>
-        <a href="/">新しいコースを作る</a>
-      </main>
+      <div className="entry-screen">
+        <RaceHeader />
+        <main className="invalid-course">
+          <h1>共有コースを開けません</h1>
+          <p role="alert">リンクが無効です。本部船にURLの再送を依頼してください。</p>
+          <a href="/">新しいコースを作る</a>
+        </main>
+        <RaceFooter />
+      </div>
     )
   }
   return <CourseEditor key={hash + ':' + reset} {...props} importedCourse={importedCourse} differentSeries={differentSeries} onDirtyChange={trackChanges} onReset={() => {
@@ -715,18 +719,14 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
   }
 
   return (
-    <main className={`pre-event-shell ${readOnly ? 'is-received' : ''}`}>
-      <header className="pre-event-header">
-        <div className="brand-lockup">
-          <LabLink />
-          <span><strong>Sailing Race Supporter</strong><small>Created by Dit-Lab,(Daiki ITO)</small></span>
-        </div>
+    <div className={`pre-event-shell ${readOnly ? 'is-received' : ''}`}>
+      <RaceHeader className="pre-event-header">
         <div className="pre-event-header__actions">
           <button type="button" aria-label="参加・作成済みの大会を開く" onClick={onOpenEvents}><LogIn size={17} />参加・作成済みの大会</button>
           <button type="button" className="share-plan" aria-label="設定コースを共有" disabled={!canShareCourse} onClick={() => void shareConfiguredCourse()}><Share2 size={17} />設定コースを共有</button>
           <button type="button" className="is-primary" aria-label="大会URLを発行" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={17} />大会URLを発行</button>
         </div>
-      </header>
+      </RaceHeader>
 
       <section className="pre-event-intro">
         {readOnly && importedCourse ? (
@@ -746,7 +746,7 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
         {editingCopy && <button type="button" onClick={onReset}>元の版に戻る</button>}
       </section>
 
-      <div className={`pre-event-workspace ${navigationMark ? 'is-navigating' : ''}`}>
+      <main className={`pre-event-workspace ${navigationMark ? 'is-navigating' : ''}`}>
         <aside ref={controlsRef} className="pre-event-controls" aria-label="コース作成条件">
           <div className="pre-event-mobile-overview" aria-label="現在の設定概要">
             <span><small>艇種・コース</small><strong>{className}・{selectedPreset.displayCode}</strong></span>
@@ -1031,9 +1031,9 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
           }}
           onSignalBoatPositionChange={readOnly ? undefined : setSignalPosition}
         />
-      </div>
+      </main>
 
-      <footer className="pre-event-mobile-action">
+      <div className="pre-event-mobile-action">
         <span><small>{className}・{selectedPreset.displayCode}・見込み{estimatedRaceMinutes.toFixed(1)}分</small><strong>1マーク {Math.round(plannedFirstLegMetres).toLocaleString('ja-JP')}m</strong></span>
         {firstLegLengthHasPendingChanges && !readOnly ? (
           <button
@@ -1051,7 +1051,10 @@ function CourseEditor({ onIssueEvent, onOpenEvents, importedCourse, differentSer
             <button type="button" className="is-issue" disabled={!canIssueEvent} onClick={() => onIssueEvent(plan)}><Sailboat size={18} />大会URLを発行</button>
           </div>
         )}
-      </footer>
-    </main>
+      </div>
+      <RaceFooter>
+        <button type="button" className="open-events" onClick={onOpenEvents}><LogIn size={16} />大会一覧</button>
+      </RaceFooter>
+    </div>
   )
 }

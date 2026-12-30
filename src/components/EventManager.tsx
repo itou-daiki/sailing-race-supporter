@@ -778,12 +778,19 @@ export function EventManager({
 
         {hasCurrentEvent && managerView !== 'create' && <button type="button" className="event-recovery-link" onClick={onRecoverParticipation}><KeyRound size={16} />参加復元カードから担当を復元</button>}
 
-        {session.mode !== 'authenticated' ? (
+        {session.mode === 'checking' || session.mode === 'offline-demo' ? (
+          <section className="event-auth-required" role="status">
+            <h2>{session.mode === 'checking' ? '本人確認の状態を確認中…' : 'オフラインのため大会一覧を開けません'}</h2>
+            {session.mode === 'offline-demo' && <p>通信が戻ったら、必要なコース設定を控えてから画面を再読み込みしてください。</p>}
+          </section>
+        ) : session.mode !== 'authenticated' ? (
           <section className="event-auth-required">
             <ShieldCheck size={31} />
-            <h2>大会の発行には本人確認が必要です</h2>
-            <p>管理者名を入力してパスキーを登録すると、この画面へ自動的に戻り、大会URLを発行できます。発行したユーザーが唯一の大会管理者になります。</p>
-            <button type="button" onClick={onRequestAuthentication}>管理者登録へ進む</button>
+            <h2>{initialCreationPlan ? '大会の発行には本人確認が必要です' : '参加・作成済みの大会を開く'}</h2>
+            <p>{initialCreationPlan
+              ? '管理者名を入力してパスキーを登録すると、大会URLの発行に戻ります。'
+              : '登録済みパスキーでログインすると、大会一覧に戻ります。初めて参加する方は本部から届いた招待URLを開いてください。'}</p>
+            <button type="button" onClick={onRequestAuthentication}>{initialCreationPlan ? '管理者登録へ進む' : '本人確認へ進む'}</button>
           </section>
         ) : (
           <>

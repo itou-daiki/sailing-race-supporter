@@ -29,6 +29,11 @@ describe('race day handoff', () => {
       await waitFor(() => expect(loadEventBootstrap).toHaveBeenCalledWith('simulation'), { timeout: 15000 })
       await new Promise((resolve) => setTimeout(resolve, 350))
       expect(saveEventSnapshot).not.toHaveBeenCalled()
+      expect(screen.getByRole('link', { name: 'Dit-Lab.' })).toHaveAttribute('href', 'https://dit-lab.jp/')
+      const credits = screen.getAllByRole('link', { name: 'Created by Dit-Lab,(Daiki ITO)' })
+      expect(credits.map(link => link.dataset.ditCredit)).toEqual(['header', 'footer'])
+      for (const link of credits) expect(link).toHaveAttribute('href', 'https://dit-lab.jp/profile/')
+      expect(screen.getByRole('button', { name: 'ダークモード' })).toBeInTheDocument()
       expect(screen.queryByLabelText('レース信号を選択')).toBeNull()
     } finally {
       history.replaceState(null, '', '/')

@@ -56,7 +56,7 @@ import { RaceTabs } from './components/RaceTabs'
 import { OperationalCommandBar } from './components/OperationalCommandBar'
 import { FieldReportComposer } from './components/FieldReportComposer'
 import { MobileCommandDock } from './components/MobileCommandDock'
-import { LabLink } from './components/LabLink'
+import { RaceHeader, RaceFooter } from './components/RaceChrome'
 import { PreEventCoursePlanner } from './components/PreEventCoursePlanner'
 import {
   authenticatePasskey,
@@ -1882,6 +1882,7 @@ export default function App() {
       {authOpen && (
         <AuthPanel
           session={session}
+          preferLogin={!preEventPlan}
           onSessionChange={(nextSession) => {
             setSession(nextSession)
             if (nextSession.mode === 'authenticated' && resumeEventIssuanceAfterAuth) {
@@ -1952,37 +1953,32 @@ export default function App() {
   if (!eventReady) {
     const anonymous = session.mode === 'anonymous'
     return (
-      <main className="event-entry">
-        <strong>Sailing Race Supporter</strong>
-        <p role="status">{anonymous ? '大会を開くには本人確認が必要です' : loadFailure ?? '大会を確認中…'}</p>
-        {cachedRace && !anonymous && (
-          <section>
-            <strong><CloudOff size={20} />端末の控え・最新未確認</strong>
-            <p>{cachedRace.name} ／ {cachedRace.race.number} {cachedRace.race.className}
-              {cachedRace.race.courseRevision && ` 第${cachedRace.race.courseRevision}版`}
-              {isRaceSignalHeld(cachedRace.race.latestSignal) && '・保留中'}</p>
-            <small>保存 {new Date(cachedRace.savedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', timeZoneName: 'short' })}</small>
-          </section>
-        )}
-        {anonymous && <button type="button" onClick={() => setAuthOpen(true)}>本人確認</button>}
-        {loadFailure && <button type="button" onClick={() => window.location.reload()}>再接続</button>}
-        {(loadFailure || anonymous) && <button type="button" onClick={() => setEventManagerOpen(true)}>大会を選択</button>}
+      <div className="entry-screen">
+        <RaceHeader />
+        <main className="event-entry">
+          <p role="status">{anonymous ? '大会を開くには本人確認が必要です' : loadFailure ?? '大会を確認中…'}</p>
+          {cachedRace && !anonymous && (
+            <section>
+              <strong><CloudOff size={20} />端末の控え・最新未確認</strong>
+              <p>{cachedRace.name} ／ {cachedRace.race.number} {cachedRace.race.className}
+                {cachedRace.race.courseRevision && ` 第${cachedRace.race.courseRevision}版`}
+                {isRaceSignalHeld(cachedRace.race.latestSignal) && '・保留中'}</p>
+              <small>保存 {new Date(cachedRace.savedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', timeZoneName: 'short' })}</small>
+            </section>
+          )}
+          {anonymous && <button type="button" onClick={() => setAuthOpen(true)}>本人確認</button>}
+          {loadFailure && <button type="button" onClick={() => window.location.reload()}>再接続</button>}
+          {(loadFailure || anonymous) && <button type="button" onClick={() => setEventManagerOpen(true)}>大会を選択</button>}
+        </main>
+        <RaceFooter />
         {eventAccessPanels}
-      </main>
+      </div>
     )
   }
 
   return (
-    <div className={`app-shell ${canFinalizeRace || (locked && eventAccess?.isOwner) ? 'has-mobile-owner-actions' : ''}`}>
-      <header className="app-header">
-        <div className="brand-lockup">
-          <LabLink />
-          <div>
-            <strong>Sailing Race Supporter</strong>
-            <small>Created by Dit-Lab,(Daiki ITO)</small>
-          </div>
-        </div>
-
+    <div className="app-shell">
+      <RaceHeader className="app-header">
         <button type="button" className="event-selector" onClick={() => setEventManagerOpen(true)}>
           <span><small>大会を発行・選択</small><strong>{eventName}</strong></span>
           <ChevronDown size={16} />
@@ -2025,7 +2021,7 @@ export default function App() {
           </button>
           <button type="button" className="mobile-menu" onClick={openCourseSettings} aria-label="メニュー"><Menu size={21} /></button>
         </div>
-      </header>
+      </RaceHeader>
 
       <StartSequence
         eventSlug={eventId}
@@ -2223,7 +2219,7 @@ export default function App() {
         onOpenMenu={openCourseSettings}
       />
 
-      <div className="floating-owner-actions">
+      <RaceFooter>
         {canFinalizeRace && (
           <button type="button" className="finalize-button" onClick={openFinalizeConfirmation}>
             <ShieldCheck size={17} /> {activeRace.number}を確定
@@ -2234,7 +2230,7 @@ export default function App() {
             <FilePenLine size={17} /> {revisionDraft ? '管理者修正中を再開' : '管理者修正版を作成'}
           </button>
         )}
-      </div>
+      </RaceFooter>
 
       {windEntryOpen && (
         <WindEntrySheet
@@ -2334,7 +2330,6 @@ export default function App() {
           <aside className="settings-sheet" aria-label="コース設定" onMouseDown={(event) => event.stopPropagation()}>
             <header><div><span className="eyebrow">{activeRace.number} {activeRace.className} {activeRace.courseRevision && `第${activeRace.courseRevision}版`}</span><strong>コースを選ぶ・位置を作る</strong></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="コース設定を閉じる"><X size={20} /></button></header>
             <nav className="course-setup-steps" aria-label="コース設定の手順">
-              <strong>この順番なら迷いません</strong>
               <ol>
                 <li><b>1</b><span>コース</span></li>
                 <li><b>2</b><span>スタート</span></li>
@@ -2342,7 +2337,7 @@ export default function App() {
                 <li><b>4</b><span>保存・共有</span></li>
               </ol>
             </nav>
-            {!canChangeCourse && <div className="course-permission-note" role="status"><LockKeyhole size={16} /><span><strong>{locked ? 'このレースは確定済みです' : '現在は閲覧のみです'}</strong><small>{locked ? eventAccess?.isOwner ? '変更する場合は画面下の「管理者修正版を作成」から開始してください。' : '確定後の変更は大会管理者だけが管理者修正版として行えます。' : 'コース変更は未確定レースの管理者、PRO、RO、コースセッターが行えます。'}</small></span></div>}
+            {!canChangeCourse && <div className="course-permission-note" role="status"><LockKeyhole size={16} /><span><strong>{locked ? 'このレースは確定済みです' : '現在は閲覧のみです'}</strong><small>{locked ? eventAccess?.isOwner ? '変更する場合は設定を閉じ、設定を閉じ、画面下の「管理者修正版を作成」から開始してください。' : '確定後の変更は大会管理者だけが管理者修正版として行えます。' : 'コース変更は未確定レースの管理者、PRO、RO、コースセッターが行えます。'}</small></span></div>}
             <label><span>競技ヨットクラス</span><select value={selectedClass} disabled={!canChangeCourse} onChange={(event) => changeSelectedClass(event.target.value as SailingClass)}>{CLASS_PROFILES.map((profile) => <option key={profile.className}>{profile.className}</option>)}</select></label>
             <CoursePresetPicker className={selectedClass} value={courseTemplate} label="① コースを選ぶ" disabled={!canChangeCourse} onChange={changeCourseTemplate} />
             <section className={`course-selection-state ${planChanged ? 'has-change' : ''}`} aria-live="polite">

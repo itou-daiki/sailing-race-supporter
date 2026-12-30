@@ -15,7 +15,7 @@
   --muted: #4f6e84;
   --success: #0a9f73;
   --warning: #ee7b18;
-  --danger: #d84a37;
+  --danger: #bf3929;
   --shadow: 0 12px 32px rgba(9, 39, 62, 0.12);
 }
 
@@ -59,7 +59,7 @@ select:focus-visible {
   width: 100%;
   height: 100dvh;
   display: grid;
-  grid-template-rows: 64px 62px auto minmax(0, 1fr);
+  grid-template-rows: auto 62px auto minmax(0, 1fr) auto;
   background: #edf7fc;
 }
 
@@ -197,12 +197,6 @@ select:focus-visible {
   background: #fff;
   border-bottom: 1px solid var(--line);
   box-shadow: 0 2px 12px rgba(9, 39, 62, 0.06);
-}
-
-.pre-event-header .brand-lockup > span:last-child {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .pre-event-header__actions {
@@ -808,7 +802,7 @@ select:focus-visible {
 
 .pre-event-speed-breakdown dd {
   margin: 2px 0 0;
-  color: #124b6d;
+  color: var(--suite-ink);
   font-size: 13px;
   font-weight: 900;
 }
@@ -906,14 +900,14 @@ select:focus-visible {
 }
 
 .pre-event-course-dimensions dt {
-  color: #476277;
+  color: var(--suite-muted);
   font-size: 11px;
   font-weight: 800;
 }
 
 .pre-event-course-dimensions dd {
   margin: 1px 0 0;
-  color: #124b6d;
+  color: var(--suite-ink);
   font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
@@ -1313,12 +1307,12 @@ select:focus-visible {
   font-size: 9px;
 }
 
-.pre-event-mark-panel {
+.pre-event-controls > .pre-event-mark-panel {
   display: grid;
   gap: 8px;
   color: var(--navy);
-  background: #f8fcff !important;
-  border-color: #9fcbe5 !important;
+  background: light-dark(#f8fcff, var(--suite-surface));
+  border-color: var(--suite-line);
 }
 
 .pre-event-mark-panel > header {
@@ -1424,7 +1418,7 @@ select:focus-visible {
 
 .pre-event-mark-panel__coordinates small {
   grid-column: 1 / -1;
-  color: #698397;
+  color: var(--suite-muted);
   font-family: inherit;
   font-size: 7px;
 }
@@ -1651,44 +1645,11 @@ select:focus-visible {
   box-shadow: 0 2px 10px rgba(9, 39, 62, 0.05);
 }
 
-.brand-lockup {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 222px;
-}
-
-.brand-lockup > div:last-child,
 .event-selector span,
 .owner-button span {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.brand-lockup strong {
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-
-.brand-lockup small {
-  margin-top: 1px;
-  color: var(--muted);
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.brand-mark {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #fff;
-  background: var(--dodger-strong);
-  border-radius: 12px;
-  box-shadow: 0 6px 16px rgba(30, 144, 255, 0.3);
 }
 
 .event-selector {
@@ -1728,11 +1689,6 @@ select:focus-visible {
   padding: 20px;
   line-height: 1.55;
   color: #10344e;
-}
-
-.event-entry > strong {
-  color: #075eac;
-  font-size: 19px;
 }
 
 .event-entry > p {
@@ -1819,7 +1775,7 @@ select:focus-visible {
 
 .race-tabs button.tone-scheduled em,
 .race-tabs button.tone-live em {
-  color: #0875c4;
+  color: #0763ab;
 }
 
 .race-tabs button.tone-held em,
@@ -2588,7 +2544,7 @@ select:focus-visible {
 }
 
 .freshness.is-stale {
-  color: #6c7d88;
+  color: #4e6576;
 }
 
 .map-actions {
@@ -2959,7 +2915,7 @@ select:focus-visible {
 }
 
 .selected-mark__actions .mark-action--verify {
-  background: var(--success);
+  background: #087452;
 }
 
 .selected-mark__actions .mark-action--recover {
@@ -3035,7 +2991,7 @@ select:focus-visible {
   gap: 3px;
 }
 
-.manual-position-modes button.is-active {
+.manual-position-modes button[aria-pressed="true"] {
   color: #fff;
   background: var(--dodger-strong);
   border-color: var(--dodger-strong);
@@ -3332,7 +3288,7 @@ select:focus-visible {
   place-items: center;
   padding: 0 3px;
   color: #fff;
-  background: #087ee8;
+  background: #0467c2;
   border-radius: 999px;
   font-size: 11px;
   line-height: 1;
@@ -3366,7 +3322,7 @@ select:focus-visible {
 }
 
 .mark-map-label.is-deployed > strong {
-  background: #e65e00;
+  background: #ba4800;
 }
 
 .mark-map-label.is-selected {
@@ -3653,7 +3609,7 @@ select:focus-visible {
   background: transparent;
   border: 0;
   border-radius: 6px;
-  color: #5e7a8d;
+  color: var(--suite-muted);
   font-size: 0.74em;
   font-weight: 800;
   cursor: pointer;
@@ -3919,7 +3875,7 @@ select:focus-visible {
 
 .beginner-guide__body li {
   padding-left: 3px;
-  color: var(--dodger-strong);
+  color: var(--suite-title);
   font-size: 0.68em;
   font-weight: 900;
 }
@@ -3948,7 +3904,7 @@ select:focus-visible {
 }
 
 .beginner-guide__body dt {
-  color: #075d91;
+  color: var(--suite-title);
   font-size: 0.63em;
   font-weight: 900;
 }
@@ -4029,7 +3985,7 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #688294;
+  color: var(--suite-muted);
   font-size: 0.55em;
   font-weight: 900;
 }
@@ -4134,7 +4090,7 @@ select:focus-visible {
 }
 
 .metric-card > strong small {
-  color: #8095a4;
+  color: var(--suite-muted);
   font-size: 0.65em;
 }
 
@@ -4640,7 +4596,7 @@ select:focus-visible {
 }
 
 .text-button {
-  color: var(--dodger-strong);
+  color: var(--suite-title);
   font-size: 0.68em;
   font-weight: 800;
 }
@@ -4900,13 +4856,6 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.floating-owner-actions {
-  position: fixed;
-  right: 16px;
-  bottom: 43px;
-  z-index: 20;
 }
 
 .finalize-button {
@@ -5294,8 +5243,8 @@ select:focus-visible {
 
 .log-entry p {
   margin: 4px 0 7px;
-  color: #496173;
-  font-size: 10px;
+  color: var(--suite-ink);
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -5515,10 +5464,6 @@ select:focus-visible {
   border-radius: 11px;
 }
 
-.course-setup-steps > strong {
-  font-size: 11px;
-}
-
 .course-setup-steps ol {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5530,18 +5475,12 @@ select:focus-visible {
 
 .course-setup-steps li {
   min-width: 0;
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: center;
   gap: 4px;
-  color: #315f7b;
-  font-size: 8px;
+  color: var(--suite-ink);
+  font-size: 12px;
   font-weight: 850;
-}
-
-.course-setup-steps li:not(:last-child)::after {
-  margin-left: auto;
-  color: #7aa9c8;
-  content: '›';
 }
 
 .course-setup-steps b {
@@ -5553,7 +5492,7 @@ select:focus-visible {
   color: #fff;
   background: var(--dodger-strong);
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .course-permission-note {
@@ -5622,7 +5561,7 @@ select:focus-visible {
 .course-selection-state p {
   grid-column: 1 / -1;
   margin: 0;
-  color: #4b687c;
+  color: var(--suite-muted);
   font-size: 9px;
   font-weight: 750;
   line-height: 1.45;
@@ -5910,7 +5849,7 @@ select:focus-visible {
 }
 
 .course-history-item span {
-  color: var(--dodger-strong);
+  color: var(--suite-title);
   font-size: 10px;
   font-weight: 800;
 }
@@ -5919,7 +5858,7 @@ select:focus-visible {
   margin-left: 5px;
   padding: 2px 5px;
   color: #fff;
-  background: var(--success);
+  background: #087452;
   border-radius: 999px;
   font-size: 8px;
   font-style: normal;
@@ -8259,7 +8198,7 @@ select:focus-visible {
   display: grid;
   place-items: center;
   color: #fff;
-  background: #3e789c;
+  background: #285b7d;
   border-radius: 7px;
   font-size: 10px;
 }
@@ -8307,9 +8246,9 @@ select:focus-visible {
   flex-direction: column;
   gap: 8px;
   padding: 11px;
-  color: var(--navy);
-  background: linear-gradient(145deg, #f5fbff, #eaf5ff);
-  border: 1px solid #b9dcf5;
+  color: var(--suite-ink);
+  background: var(--suite-tint);
+  border: 1px solid var(--suite-line);
   border-radius: 11px;
 }
 
@@ -8342,12 +8281,12 @@ select:focus-visible {
 }
 
 .course-preset-preview > header strong {
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .course-preset-preview > header small {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -8356,15 +8295,15 @@ select:focus-visible {
   color: #087659;
   background: #dff6ed;
   border-radius: 999px;
-  font-size: 8px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 900;
 }
 
 .course-preset-preview > p {
   margin: 0;
-  color: #486b80;
-  font-size: 9px;
+  color: var(--suite-muted);
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -8376,11 +8315,11 @@ select:focus-visible {
 
 .course-preset-tags span {
   padding: 4px 7px;
-  color: #17699f;
-  background: #fff;
-  border: 1px solid #c5e0f2;
+  color: var(--suite-title);
+  background: var(--suite-surface);
+  border: 1px solid var(--suite-line);
   border-radius: 999px;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -8391,35 +8330,34 @@ select:focus-visible {
   gap: 5px;
   padding: 8px;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #d2e5f2;
+  background: var(--suite-surface);
+  border: 1px solid var(--suite-line);
   border-radius: 8px;
 }
 
 .course-route > small {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 800;
 }
 
 .course-route ol {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px 3px;
   margin: 0;
-  padding: 0 0 3px;
-  overflow-x: auto;
+  padding: 0;
   list-style: none;
-  scrollbar-width: thin;
 }
 
 .course-route li {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex: 0 0 auto;
-  color: #164f72;
-  font-size: 9px;
+  color: var(--suite-ink);
+  font-size: 12px;
   font-weight: 900;
 }
 
@@ -8453,14 +8391,14 @@ select:focus-visible {
   color: #77530b;
   background: #fff4d6;
   border-radius: 5px;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .course-preset-preview > footer small {
   color: var(--muted);
-  font-size: 7px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -9661,8 +9599,7 @@ select:focus-visible {
   }
 
   .app-shell {
-    grid-template-rows: 56px 60px auto minmax(0, 1fr);
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    grid-template-rows: auto 60px auto minmax(0, 1fr) auto auto;
   }
 
   .app-header {
@@ -9670,20 +9607,6 @@ select:focus-visible {
     padding: 0 10px;
   }
 
-  .brand-lockup {
-    min-width: 0;
-  }
-
-  .brand-mark {
-    width: 36px;
-    height: 36px;
-  }
-
-  .brand-lockup strong {
-    font-size: 13px;
-  }
-
-  .brand-lockup small,
   .event-selector,
   .owner-button,
   .header-icon {
@@ -9740,11 +9663,6 @@ select:focus-visible {
 
   .race-workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(180px, 32%) 38px minmax(0, 1fr);
-  }
-
-  .race-workspace.mobile-map-priority {
-    grid-template-rows: minmax(300px, 72%) 38px minmax(100px, 1fr);
   }
 
   .split-handle {
@@ -9768,7 +9686,7 @@ select:focus-visible {
 
   .split-handle b {
     display: block;
-    color: #56758a;
+    color: #35546c;
     font-size: 11px;
     font-weight: 850;
   }
@@ -9850,11 +9768,6 @@ select:focus-visible {
     scroll-snap-align: start;
   }
 
-  .floating-owner-actions {
-    right: 10px;
-    bottom: calc(72px + env(safe-area-inset-bottom));
-  }
-
   .operational-command {
     min-height: 70px;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -9899,15 +9812,11 @@ select:focus-visible {
   }
 
   .mobile-command-dock {
-    position: fixed;
+    position: relative;
     z-index: 80;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: calc(64px + env(safe-area-inset-bottom));
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 4px 5px env(safe-area-inset-bottom);
+    padding: 2px 5px;
     background: rgba(255, 255, 255, 0.97);
     border-top: 1px solid #bdd5e3;
     box-shadow: 0 -8px 24px rgba(9, 39, 62, 0.13);
@@ -9917,7 +9826,7 @@ select:focus-visible {
   .mobile-command-dock button {
     position: relative;
     min-width: 0;
-    min-height: 56px;
+    min-height: 52px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -9968,50 +9877,7 @@ select:focus-visible {
 
 @media (max-width: 520px) {
   .app-shell {
-    grid-template-rows: 53px 58px auto minmax(0, 1fr);
-  }
-
-  .app-shell.has-mobile-owner-actions {
-    padding-bottom: calc(116px + env(safe-area-inset-bottom));
-  }
-
-  .brand-lockup > div:last-child small {
-    display: none;
-  }
-
-  .brand-lockup strong {
-    max-width: 94px;
-    overflow: hidden;
-    font-size: 11px;
-    letter-spacing: -0.035em;
-    line-height: 1.05;
-    text-overflow: ellipsis;
-    white-space: normal;
-  }
-
-  .floating-owner-actions {
-    right: 0;
-    bottom: calc(64px + env(safe-area-inset-bottom));
-    left: 0;
-    min-height: 52px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 4px 10px;
-    background: rgba(255, 255, 255, 0.97);
-    border-top: 1px solid #bdd5e3;
-    box-shadow: 0 -5px 16px rgba(9, 39, 62, 0.09);
-    backdrop-filter: blur(12px);
-  }
-
-  .floating-owner-actions:empty {
-    display: none;
-  }
-
-  .floating-owner-actions > button {
-    min-height: 44px;
-    justify-content: center;
-    box-shadow: none;
+    grid-template-rows: auto 58px auto minmax(0, 1fr) auto auto;
   }
 
   .map-weather {
@@ -10984,7 +10850,7 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #4f7085;
+  color: var(--suite-muted);
   font-size: 10px;
   font-weight: 800;
 }
@@ -11016,7 +10882,7 @@ select:focus-visible {
 .map-action--wind small {
   max-width: 48px;
   overflow: hidden;
-  color: #3f667d;
+  color: var(--suite-muted);
   font-size: 7px;
   font-weight: 900;
   text-overflow: ellipsis;
@@ -11054,10 +10920,6 @@ select:focus-visible {
 }
 
 @media (max-width: 340px) {
-  .app-header .brand-lockup > div:last-child {
-    display: none;
-  }
-
   .start-sequence__clock strong {
     font-size: 18px;
   }
@@ -11141,25 +11003,6 @@ select:focus-visible {
 
   .pre-event-header {
     padding: 0 10px;
-  }
-
-  .pre-event-header .brand-lockup {
-    min-width: 0;
-    gap: 8px;
-  }
-
-  .pre-event-header .brand-mark {
-    width: 38px;
-    height: 38px;
-    flex: 0 0 38px;
-  }
-
-  .pre-event-header .brand-lockup strong {
-    max-width: none;
-    overflow: visible;
-    font-size: 14px;
-    text-overflow: clip;
-    white-space: nowrap;
   }
 
   .pre-event-header__actions button:not(.is-primary) {
@@ -11657,10 +11500,6 @@ select:focus-visible {
 }
 
 @media (max-width: 350px) {
-  .pre-event-header .brand-lockup strong {
-    font-size: 13px;
-  }
-
   .pre-event-mobile-overview strong {
     font-size: 12px;
   }
@@ -11720,7 +11559,9 @@ select:focus-visible {
   }
 }
 
-/* Keep chart, control-room status colours and map symbols independent of the planner theme. */
+/* Keep both explicit schemes in CSS as well as the pre-paint script:
+   the build transforms light-dark() against these declarations. */
+:root[data-theme="dark"] { color-scheme: dark; }
 :root {
   color-scheme: light;
   --suite-ink: light-dark(var(--dit-ink), #e7eef9);
@@ -11733,30 +11574,12 @@ select:focus-visible {
   --suite-type: var(--dit-ui);
 }
 
-.dit-lab {
-  display: grid;
-  place-content: center;
-  flex: none;
-  width: 50px;
-  height: 50px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: white;
-}
-
-.dit-lab img {
-  width: 84px;
-  height: 84px;
-  max-width: none;
-}
-
 :is(a, button, input, select, summary, textarea):focus-visible {
   outline: 3px solid light-dark(var(--dit-focus), #a9d4ff);
   outline-offset: 2px;
 }
 
 .pre-event-shell {
-  color-scheme: light dark;
   color: var(--suite-ink);
   background: var(--suite-surface);
 }
@@ -11764,7 +11587,6 @@ select:focus-visible {
 .pre-event-map,
 .pre-event-mark-panel,
 .pre-event-coast-safety {
-  color-scheme: light;
   color: #10273a;
 }
 
@@ -11775,7 +11597,6 @@ select:focus-visible {
   box-shadow: none;
 }
 
-.brand-lockup strong,
 .pre-event-intro,
 .pre-event-start-line-result > span,
 .pre-event-distance-mode-card > header strong,
@@ -11787,12 +11608,6 @@ select:focus-visible {
   color: var(--suite-title);
 }
 
-.pre-event-header .brand-lockup strong {
-  font-size: clamp(18px, 2vw, 24px);
-  line-height: 1.25;
-}
-
-.brand-lockup small,
 .pre-event-intro small,
 .pre-event-controls > .pre-event-step-panel > header small,
 .pre-event-start-line-result :is(small, em),
@@ -11902,10 +11717,6 @@ select:focus-visible {
 .pre-event-controls > .pre-event-result {
   padding: 14px;
   color: var(--suite-ink);
-}
-
-.pre-event-controls :is(.pre-event-total-distance, .pre-event-speed-breakdown, .pre-event-course-dimensions) {
-  color-scheme: light;
 }
 
 .pre-event-controls input[aria-invalid='true'] {
@@ -12090,17 +11901,6 @@ select:focus-visible {
     padding: 0 8px;
   }
 
-  .pre-event-header .brand-lockup strong {
-    font-size: clamp(14px, 4.5vw, 18px);
-    white-space: normal;
-  }
-
-  .pre-event-header .brand-lockup small {
-    display: block;
-    font-size: 10px;
-    white-space: normal;
-  }
-
   .pre-event-intro strong {
     font-size: 12px;
     line-height: 1.4;
@@ -12144,10 +11944,6 @@ select:focus-visible {
     font-size: 13px;
   }
 
-  .pre-event-shell .dit-lab {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 @media (max-width: 360px) {
